@@ -22,13 +22,21 @@ services:
       DATABASE_URL: postgres://entrelinha:${POSTGRES_PASSWORD:-entrelinha_dev}@db:5432/entrelinha
       PORT: 3333
       ORDER_TTL_MINUTES: ${ORDER_TTL_MINUTES:-15}
-      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-mock}
-      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-https://www.juntosefaz.com.br/gateway/api/v1}
-      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-}
+      GATEWAY_BASE_URL: ${DOCKER_GATEWAY_BASE_URL:-http://sandbox:4010/gateway/api/v1}
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-token_ficticio_do_sandbox_local}
       ENABLE_PAYMENT_SIMULATION: ${ENABLE_PAYMENT_SIMULATION:-false}
       TRUST_PROXY_HOPS: 1
     depends_on:
       db: { condition: service_healthy }
+      sandbox: { condition: service_healthy }
+
+  # Simulação local do gateway. Sem porta publicada: só a API fala com ele.
+  sandbox:
+    profiles: ["full"]
+    build: { context: ., dockerfile: apps/sandbox/Dockerfile }
+    environment:
+      SANDBOX_PORT: 4010
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:-token_ficticio_do_sandbox_local}
 
   web:
     profiles: ["full"]

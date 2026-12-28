@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/sandbox/package.json apps/sandbox/
 RUN npm ci -w @entrelinha/api
 COPY apps/api apps/api
 RUN npm run build -w @entrelinha/api
@@ -13,6 +14,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/sandbox/package.json apps/sandbox/
 RUN npm ci -w @entrelinha/api --omit=dev && npm cache clean --force
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/migrations apps/api/migrations

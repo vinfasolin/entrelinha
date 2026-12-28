@@ -1,0 +1,44 @@
+import type { OrderPayload } from './api';
+
+export const FIELDS = [
+  { path: 'customer.name', label: 'Nome completo', autoComplete: 'name' },
+  { path: 'customer.email', label: 'E-mail', autoComplete: 'email', type: 'email' },
+  { path: 'customer.phone', label: 'Telefone com DDD', autoComplete: 'tel-national', type: 'tel' },
+  { path: 'shipping.zip', label: 'CEP', autoComplete: 'postal-code', inputMode: 'numeric' },
+  { path: 'shipping.street', label: 'Rua', autoComplete: 'address-line1' },
+  { path: 'shipping.number', label: 'Número' },
+  { path: 'shipping.complement', label: 'Complemento (opcional)', autoComplete: 'address-line2' },
+  { path: 'shipping.city', label: 'Cidade', autoComplete: 'address-level2' },
+  { path: 'shipping.state', label: 'UF', autoComplete: 'address-level1', maxLength: 2 },
+] as const;
+
+export type Path = (typeof FIELDS)[number]['path'];
+export type Values = Record<Path, string>;
+export type Errors = Partial<Record<string, string>>;
+
+export const EMPTY = Object.fromEntries(FIELDS.map((f) => [f.path, ''])) as Values;
+
+const digits = (v: string) => v.replace(/\D/g, '');
+
+/** Feedback imediato. A validação que vale é a da API. */
+export function validate(v: Values): Errors {
+  const errors: Errors = {};
+  if (v['customer.name'].trim().length < 3) errors['customer.name'] = 'Informe seu nome completo.';
+  if (!/^\S+@\S+\.\S{2,}$/.test(v['customer.email'].trim())) errors['customer.email'] = 'Informe um e-mail como nome@exemplo.com.';
+  if (!/^\d{10,11}$/.test(digits(v['customer.phone']))) errors['customer.phone'] = 'Informe o DDD e o número.';
+  if (digits(v['shipping.zip']).length !== 8) errors['shipping.zip'] = 'O CEP tem 8 dígitos.';
+  if (!v['shipping.street'].trim()) errors['shipping.street'] = 'Informe a rua.';
+  if (!v['shipping.number'].trim()) errors['shipping.number'] = 'Informe o número ou S/N.';
+  if (!v['shipping.city'].trim()) errors['shipping.city'] = 'Informe a cidade.';
+  if (!/^[a-z]{2}$/i.test(v['shipping.state'].trim())) errors['shipping.state'] = 'Use a sigla, como SP.';
+  return errors;
+}
+
+export const toPayload = (v: Values, items: OrderPayload['items']): OrderPayload => ({
+  customer: { name: v['customer.name'], email: v['customer.email'], phone: v['customer.phone'] },
+  shipping: {
+    zip: v['shipping.zip'], street: v['shipping.street'], number: v['shipping.number'],
+    complement: v['shipping.complement'], city: v['shipping.city'], state: v['shipping.state'],
+  },
+  items,
+});

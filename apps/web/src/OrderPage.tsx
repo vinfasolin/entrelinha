@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { api, ApiError, money, type Order } from './api';
+import { describeOrder } from './order-status';
+import { Failure, Loading, useLoad, useTitle } from './ui';
+
+export function OrderPage() {
+  const { id = '' } = useParams();
+  return <OrderDetail key={id} id={id} />;
+}
+
+function OrderDetail({ id }: { id: string }) {
+  useTitle('Seu pedido');
+  const { data: config } = useLoad(api.config, 'config');
+  const [order, setOrder] = useState<Order>();
+  const [error, setError] = useState<ApiError>();
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState('');
+
+  const refresh = useCallback(
+    () => api.order(id).then((o) => { setOrder(o); setError(undefined); }, setError),
+    [id],
+  );
+  useEffect(() => void refresh(), [refresh]);
+
+  // Acompanha o pagamento enquanto ele puder mudar.
+  const open = order?.status === 'awaiting_payment';
+  useEffect(() => {
+    if (!open || busy) return;
+    const timer = setInterval(refresh, 4000);
+    return () => clearInterval(timer);
+  }, [open, busy, refresh]);
+
+  async function run(action: () => Promise<Order>) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setOrder(await action());
+    } catch (e) {
+      // Mostra o estado real antes do aviso: a ação pode ter falhado porque ele mudou.
+      await refresh();
+      setError(e as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied('Código copiado.');
+    } catch {
+      setCopied('Não deu para copiar. Selecione o código e copie manualmente.');
+    }
+  }
+
+  if (!order) {
+    if (error?.status === 404 || error?.status === 422)
+      return <div className="notice"><h1>Pedido não encontrado</h1><p>Confira o link. <Link to="/">Voltar à loja</Link></p></div>;
+    return error ? <Failure message={error.message} retry={refresh} /> : <Loading label="Carregando o pedido…" />;
+  }
+
+  const status = describeOrder(order);
+  const pending = open && order.payment?.status === 'pending';
+  return (
+    <div className="order">
+      <section className={`status ${status.tone}`}>
+        <div role="status">
+          <h1>{status.title}</h1>
+          <p>{status.text}</p>
+        </div>
+        {pending && order.payment?.pixCode && (
+          <div className="pix">
+            <label htmlFor="pix">Pix copia e cola</label>
+            <div>
+              <input id="pix" readOnly value={order.payment.pixCode} onFocus={(e) => e.target.select()} />
+              <button className="button" onClick={() => copy(order.payment!.pixCode!)}>Copiar código</button>
+            </div>
+            <p className="hint" role="status">{copied || `Válido até ${new Date(order.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`}</p>
+          </div>
+        )}
+        {error && <Failure message={error.message} />}
+        <div className="actions">
+          {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id))}>{busy ? 'Gerando o Pix…' : 'Gerar novo Pix'}</button>}
+          {open && <button className="button secondary" disabled={busy} onClick={() => run(() => api.cancel(id))}>Cancelar pedido</button>}
+          {!open && <Link className="button" to="/">Voltar à loja</Link>}
+        </div>
+        {pending && config?.simulationEnabled && (
+          <aside className="simulator" aria-label="Simulador de testes">
+            <p><strong>Simulador de testes.</strong> Este Pix não é pagável. Escolha a resposta do banco ({config.gateway === 'mock' ? 'gateway simulado localmente' : 'staging Juntos Se Faz'}):</p>
+            <div className="actions">
+              <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'approve'))}>Aprovar</button>
+              <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'decline'))}>Recusar</button>
+            </div>
+          </aside>
+        )}
+      </section>
+      <section className="summary" aria-label="Resumo do pedido">
+        <h2>Pedido {order.id.slice(0, 8)}</h2>
+        <p className="hint">{order.customerEmail}</p>
+        <ul>
+          {order.items.map((i) => (
+            <li key={i.productName + i.size}>
+              <div>{i.productName}<small>Tamanho {i.size}, {i.quantity} un.</small></div>
+              <span>{money(i.unitPriceCents * i.quantity)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="total"><span>Total</span><strong>{money(order.totalCents)}</strong></p>
+      </section>
+    </div>
+  );
+}

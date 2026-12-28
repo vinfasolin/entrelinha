@@ -21,7 +21,7 @@ cp .env.example .env
 docker compose --profile full up -d --build
 ```
 
-Loja em http://localhost:8088. As migrações e o catálogo são aplicados quando a API inicia.
+Sobe banco, sandbox de pagamento, API e loja. Loja em http://localhost:8088. As migrações e o catálogo são aplicados quando a API inicia.
 
 ### Desenvolvimento
 
@@ -31,8 +31,10 @@ Requer Node.js 22+ e Docker (para o banco).
 cp .env.example .env
 npm install
 npm run db:up
-npm run dev:api   # http://localhost:3333
-npm run dev:web   # http://localhost:5173, em outro terminal
+# um terminal para cada:
+npm run dev:sandbox   # http://localhost:4010
+npm run dev:api       # http://localhost:3333
+npm run dev:web       # http://localhost:5173
 ```
 
 `npm run db:migrate` aplica as migrações sem iniciar a API.
@@ -54,16 +56,55 @@ Os testes criam um banco temporário e o apagam no fim; os dados de desenvolvime
 | `DATABASE_URL` | Conexão usada pela API fora do Docker |
 | `PORT`, `LOG_LEVEL` | Porta e nível de log da API |
 | `ORDER_TTL_MINUTES` | Tempo de reserva do estoque |
-| `PAYMENT_GATEWAY` | `juntosefaz` (staging oficial) ou `mock` (local) |
-| `GATEWAY_BASE_URL`, `GATEWAY_TIMEOUT_MS` | Endereço e tempo limite do gateway |
-| `GATEWAY_TOKEN` | Token de staging. Só o backend lê |
+| `GATEWAY_BASE_URL`, `GATEWAY_TOKEN` | Endereço e token do gateway. O token só é lido pelo backend |
+| `GATEWAY_TIMEOUT_MS` | Tempo limite das chamadas ao gateway |
+| `SANDBOX_PORT`, `SANDBOX_TOKEN` | Porta e token fictício do sandbox local |
+| `DOCKER_GATEWAY_BASE_URL` | Endereço do gateway usado pela API dentro do Docker |
 | `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o Pix manualmente |
 
 ## Pagamento
 
-Gateway escolhido: **Juntos Se Faz (staging)**.
+Integração escrita para o **Juntos Se Faz (staging)**, seguindo a [documentação pública](https://www.juntosefaz.com.br/gateway/docs).
 
-Para usá-lo, crie uma conta em https://www.juntosefaz.com.br/gateway, copie o token para `GATEWAY_TOKEN` e defina `PAYMENT_GATEWAY=juntosefaz`.
+> **Aviso: o gateway usado por padrão é uma simulação local, não oficial** (`apps/sandbox`).
+>
+> **Por que foi necessária:** em 28/12/2026, a ativação do token de staging exigia um pagamento via Pix de R$ 7,80 e o CPF do candidato. Optei por não fazer o pagamento. Na Pagsmile, a outra opção do desafio, não encontrei cadastro direto para obter credenciais próprias, e a documentação pede para não usar as de exemplo.
+>
+> **O que não foi testado:** nenhuma chamada autenticada foi feita ao staging oficial.
+
+### Sandbox local
+
+É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) que usaria com o staging oficial.
+
+Ele também provoca falhas, por uma rota que não existe no gateway oficial:
+
+```bash
+curl -X PUT http://localhost:4010/_sandbox/scenario \
+  -H 'Content-Type: application/json' -d '{"scenario": "unavailable"}'
+```
+
+| Cenário | Efeito no gateway | Resposta da API da loja |
+|---|---|---|
+| `normal` | Funciona | 201 |
+| `slow` | Demora mais que o tempo limite | 504 |
+| `unavailable` | HTTP 500 | 502 |
+| `rate_limited` | HTTP 429 | 502 |
+| `invalid_response` | HTML no lugar de JSON | 502 |
+
+Em todas as falhas o pedido continua aberto, nada é aprovado e o cliente pode tentar de novo.
+
+### Trocar para o staging oficial
+
+No `.env`, sem alterar código:
+
+```
+GATEWAY_BASE_URL=https://www.juntosefaz.com.br/gateway/api/v1
+GATEWAY_TOKEN=<seu token>
+```
+
+No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`.
+
+### Fluxo
 
 ```
 sacola → POST /orders            reserva o estoque       pedido: awaiting_payment
@@ -83,10 +124,6 @@ Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id
 - **Não há webhook**, porque a documentação não descreve envio de notificações nem assinatura. A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
 - **As transições são validadas aqui**, em `payment-state.ts`.
 
-### Mock
-
-`PAYMENT_GATEWAY=mock` usa um simulador local (`mock-gateway.ts`), sem rede. Existe para que os testes sejam determinísticos e para que o projeto rode sem conta no gateway. A tela do pedido indica quando ele está em uso.
-
 ## Decisões de arquitetura
 
 ```
@@ -97,9 +134,11 @@ apps/api/src
   modules/catalog    produtos
   modules/orders     pedidos e reserva de estoque
   modules/payments   estados, serviço e adaptadores de gateway
+apps/sandbox/src     simulação local do gateway
 apps/web/src         páginas, sacola e cliente da API
 ```
 
+- **Sandbox como serviço, e não como classe dentro da API**: rede, autenticação, timeout e respostas inválidas são exercitados de verdade.
 - **Gateway atrás de uma interface** (`PaymentGateway`): trocar de provedor não afeta as regras do pedido.
 - **Idempotência**: `POST /orders` exige `Idempotency-Key`. Repetir o envio devolve o mesmo pedido; a mesma chave com outros dados responde 409.
 - **Uma cobrança ativa por pedido**, garantida por índice único parcial, mesmo com cliques simultâneos.
@@ -159,5 +198,5 @@ Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. 
 
 - **Ferramenta:** Claude Code (Anthropic).
 - **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e fluxo de compra percorrido no navegador, em desktop e celular.
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, e fluxo de compra percorrido no navegador, em desktop e celular.
 - **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._

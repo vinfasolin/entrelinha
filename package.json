@@ -9,6 +9,7 @@
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "npm run migrate -w @entrelinha/api",
     "dev:api": "npm run dev -w @entrelinha/api",
+    "dev:sandbox": "npm run dev -w @entrelinha/sandbox",
     "dev:web": "npm run dev -w @entrelinha/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",

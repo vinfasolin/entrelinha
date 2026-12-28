@@ -1,0 +1,40 @@
+name: entrelinha
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: entrelinha
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-entrelinha_dev}
+      POSTGRES_DB: entrelinha
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U entrelinha"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    profiles: ["full"]
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://entrelinha:${POSTGRES_PASSWORD:-entrelinha_dev}@db:5432/entrelinha
+      PORT: 3333
+      ORDER_TTL_MINUTES: ${ORDER_TTL_MINUTES:-15}
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-mock}
+      GATEWAY_BASE_URL: ${GATEWAY_BASE_URL:-https://www.juntosefaz.com.br/gateway/api/v1}
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-}
+      ENABLE_PAYMENT_SIMULATION: ${ENABLE_PAYMENT_SIMULATION:-false}
+      TRUST_PROXY_HOPS: 1
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    profiles: ["full"]
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ["127.0.0.1:8088:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

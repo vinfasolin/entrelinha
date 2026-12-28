@@ -1,0 +1,17 @@
+{
+  "name": "entrelinha",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "npm run migrate -w @entrelinha/api",
+    "dev:api": "npm run dev -w @entrelinha/api",
+    "dev:web": "npm run dev -w @entrelinha/web",
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces",
+    "build": "npm run build --workspaces"
+  }
+}

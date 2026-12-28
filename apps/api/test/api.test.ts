@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
 import { GatewayError, type PaymentGateway } from '../src/modules/payments/gateway.js';
-import { MockGateway } from '../src/modules/payments/mock-gateway.js';
+import { FakeGateway } from './fake-gateway.js';
 
 const ADMIN_URL =
   process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://entrelinha:entrelinha_dev@localhost:5433/entrelinha';
@@ -56,7 +56,7 @@ afterAll(async () => {
   await admin(`DROP DATABASE IF EXISTS ${TEST_DB}`);
 });
 beforeEach(async () => {
-  gateway = new MockGateway();
+  gateway = new FakeGateway();
   await db.query('TRUNCATE payment_events, payments, order_items, orders');
   await db.query('UPDATE product_variants SET stock = 5 WHERE id = $1', [variantId]);
 });

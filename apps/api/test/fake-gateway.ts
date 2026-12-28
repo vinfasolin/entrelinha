@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import type { GatewayAction, GatewayPayment, PaymentGateway } from './gateway.js';
+import type { GatewayAction, GatewayPayment, PaymentGateway } from '../src/modules/payments/gateway.js';
 
 const RESULT = { approve: 'approved', decline: 'declined', cancel: 'cancelled' } as const;
 
-/** MOCK: imita as respostas do staging sem usar a rede. Apenas para dev e testes. */
-export class MockGateway implements PaymentGateway {
-  readonly name = 'mock';
+/** Dublê em memória para testar as regras do pedido sem HTTP. */
+export class FakeGateway implements PaymentGateway {
+  readonly name = 'fake';
 
   async createPix(): Promise<GatewayPayment> {
     const id = `payments_${randomBytes(8).toString('hex')}`;

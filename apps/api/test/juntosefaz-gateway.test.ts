@@ -43,6 +43,6 @@ describe('JuntosSeFazGateway', () => {
   });
 });
 
-it('exige token para usar o gateway real', () => {
-  expect(() => loadEnv({ DATABASE_URL: 'x', PAYMENT_GATEWAY: 'juntosefaz' })).toThrow('GATEWAY_TOKEN');
+it('exige o token do gateway na inicialização', () => {
+  expect(() => loadEnv({ DATABASE_URL: 'x', GATEWAY_BASE_URL: 'https://gateway.test' })).toThrow('GATEWAY_TOKEN');
 });

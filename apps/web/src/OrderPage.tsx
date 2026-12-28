@@ -87,7 +87,7 @@ function OrderDetail({ id }: { id: string }) {
         </div>
         {pending && config?.simulationEnabled && (
           <aside className="simulator" aria-label="Simulador de testes">
-            <p><strong>Simulador de testes.</strong> Este Pix não é pagável. Escolha a resposta do banco ({config.gateway === 'mock' ? 'gateway simulado localmente' : 'staging Juntos Se Faz'}):</p>
+            <p><strong>Simulador de testes.</strong> Este Pix não é pagável. Escolha a resposta do banco ({config.gateway === 'juntosefaz' ? 'staging Juntos Se Faz' : 'sandbox local, não oficial'}):</p>
             <div className="actions">
               <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'approve'))}>Aprovar</button>
               <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'decline'))}>Recusar</button>

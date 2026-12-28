@@ -4,21 +4,17 @@ import { loadEnv } from './config/env.js';
 import { migrate } from './db/migrate.js';
 import { createPool } from './db/pool.js';
 import { JuntosSeFazGateway } from './modules/payments/juntosefaz-gateway.js';
-import { MockGateway } from './modules/payments/mock-gateway.js';
 
 const env = loadEnv();
 const log = pino({ level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] });
 const db = createPool(env.DATABASE_URL);
 db.on('error', (err) => log.error({ err }, 'conexão ociosa com o banco falhou'));
 
-const gateway =
-  env.PAYMENT_GATEWAY === 'juntosefaz'
-    ? new JuntosSeFazGateway({
-        baseUrl: env.GATEWAY_BASE_URL,
-        token: env.GATEWAY_TOKEN,
-        timeoutMs: env.GATEWAY_TIMEOUT_MS,
-      })
-    : new MockGateway();
+const gateway = new JuntosSeFazGateway({
+  baseUrl: env.GATEWAY_BASE_URL,
+  token: env.GATEWAY_TOKEN,
+  timeoutMs: env.GATEWAY_TIMEOUT_MS,
+});
 
 await migrate(db);
 const { app, payments } = createApp({ db, gateway, log, env });

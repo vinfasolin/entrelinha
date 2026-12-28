@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway } from './gateway.js';
 
+const OFFICIAL_HOST = 'www.juntosefaz.com.br';
+
 const responseSchema = z.object({
   id: z.string().min(1),
   status: z.enum(['pending', 'approved', 'declined', 'failed', 'cancelled']),
@@ -11,18 +13,22 @@ const responseSchema = z.object({
 });
 
 /**
- * Cliente do staging Juntos Se Faz.
+ * Cliente do staging Juntos Se Faz. O mesmo código atende o sandbox local
+ * (apps/sandbox), que segue o contrato documentado: só mudam URL e token.
  *
  * O staging não persiste nada: GET /payments/:id responde "pending" para
  * qualquer id. Por isso não há consulta de status aqui; a fonte da verdade é o
  * nosso banco, atualizado pelas respostas de criação e de ação.
  */
 export class JuntosSeFazGateway implements PaymentGateway {
-  readonly name = 'juntosefaz';
+  /** Gravado em cada pagamento: não mistura cobranças oficiais com as do simulador local. */
+  readonly name: 'juntosefaz' | 'sandbox-local';
 
   constructor(
     private readonly options: { baseUrl: string; token: string; timeoutMs: number; fetch?: typeof fetch },
-  ) {}
+  ) {
+    this.name = new URL(options.baseUrl).hostname === OFFICIAL_HOST ? 'juntosefaz' : 'sandbox-local';
+  }
 
   async createPix(input: { amountCents: number; reference: string; description: string }): Promise<GatewayPayment> {
     const amount = input.amountCents / 100;

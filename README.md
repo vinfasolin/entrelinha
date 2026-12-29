@@ -4,15 +4,6 @@ Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. P
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
-## Projeto publicado
-
-| Versão | Loja | Documentação da API |
-|---|---|---|
-| Node.js (principal) | https://loja-node.guichatbot.com.br | [Swagger](https://loja-node.guichatbot.com.br/api/v1/docs/) |
-| Rust | https://loja-rust.guichatbot.com.br | [Swagger](https://loja-rust.guichatbot.com.br/api/v1/docs/) |
-
-As duas usam o staging do Juntos Se Faz: nenhum pagamento é real. Na tela do Pix, os botões de simulação aprovam ou recusam o pagamento. Cada versão tem banco próprio, então contas e pedidos não passam de uma para a outra.
-
 ## Tecnologias
 
 | Camada | Escolha | Motivo |
@@ -44,10 +35,6 @@ docker compose -f docker-compose.yml -f docker-compose.rust.yml --profile full u
 ```
 
 Para voltar à de Node, repita o primeiro comando. Detalhes, testes e diferenças estão no [README da versão em Rust](apps/api-rust/README.md).
-
-### Em um servidor, com proxy reverso
-
-`docker-compose.vps.yml` publica a loja só em uma porta local, para ficar atrás de um proxy com HTTPS. Ele exige senha do banco e segredo do webhook próprios e liga o cookie seguro. Os comandos para as duas versões estão no início do arquivo. O proxy precisa enviar `X-Forwarded-For`, usado no limite de acessos por IP.
 
 ### Desenvolvimento
 
@@ -119,7 +106,6 @@ O CI roda a mesma suíte a cada push, uma vez com cada API. A resposta da busca 
 | Variável | Uso |
 |---|---|
 | `POSTGRES_PASSWORD` | Senha do banco no Docker Compose |
-| `WEB_PORT` | Porta local da loja, só com `docker-compose.vps.yml` |
 | `DATABASE_URL` | Conexão usada pela API fora do Docker |
 | `PORT`, `LOG_LEVEL` | Porta e nível de log da API |
 | `ORDER_TTL_MINUTES` | Tempo de reserva do estoque |

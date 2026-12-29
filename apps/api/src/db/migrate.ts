@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { withTransaction, type Db } from './pool.js';
 
-const directory = new URL('../../migrations/', import.meta.url);
+const directory = new URL('../../../../database/migrations/', import.meta.url);
 
 /** Aplica, em ordem, os arquivos SQL ainda não registrados. */
 export async function migrate(db: Db): Promise<string[]> {

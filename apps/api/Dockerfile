@@ -17,7 +17,8 @@ COPY apps/web/package.json apps/web/
 COPY apps/sandbox/package.json apps/sandbox/
 RUN npm ci -w @entrelinha/api --omit=dev && npm cache clean --force
 COPY --from=build /app/apps/api/dist apps/api/dist
-COPY apps/api/migrations apps/api/migrations
+COPY database database
+COPY contract contract
 USER node
 EXPOSE 3333
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:3333/health || exit 1

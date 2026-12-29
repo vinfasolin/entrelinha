@@ -71,7 +71,8 @@ export async function checkScreen(page: Page) {
     const width = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth > width) found.push(`rolagem horizontal: ${document.documentElement.scrollWidth} > ${width}`);
     for (const el of document.querySelectorAll<HTMLElement>('body *')) {
-      if (el.closest('svg, .skip') || !el.checkVisibility()) continue;
+      // No carrossel e na foto ampliada, o que passa da borda aparece ao rolar.
+      if (el.closest('svg, .skip, .slides > *, .pan > *, .rail > *') || !el.checkVisibility({ visibilityProperty: true })) continue;
       const box = el.getBoundingClientRect();
       const name = `<${el.tagName.toLowerCase()} class="${el.className}"> ${(el.textContent ?? '').slice(0, 40)}`;
       if (box.width && (box.right > width + 1 || box.left < -1)) found.push(`fora da tela: ${name}`);

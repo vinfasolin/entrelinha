@@ -87,7 +87,7 @@ test('entrar no meio da compra volta à sacola, com as peças e os dados', async
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await addFirstPiece(page);
-  await page.getByRole('link', { name: 'Ver sacola e pagar' }).click();
+  await page.getByRole('link', { name: 'Finalizar compra' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Entre', exact: true }).click();
   await signIn(page, person.email, person.password);
   await expect(page).toHaveURL('/sacola');

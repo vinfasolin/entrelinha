@@ -31,7 +31,16 @@ test('início', async ({ page }) => {
 });
 test('peça', async ({ page }) => {
   await addFirstPiece(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('main').getByLabel('CEP').fill('01310100');
+  await expect(page.getByRole('radio', { name: /Econômica/ })).toBeChecked();
   await review(page, 'peca');
+});
+test('sacola em janela', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.getByRole('dialog').getByLabel('CEP').fill('01310100');
+  await expect(page.getByRole('dialog').getByRole('radio', { name: /Econômica/ })).toBeChecked();
+  await review(page, 'janela');
 });
 test('sacola com erros', async ({ page }) => {
   await addFirstPiece(page);

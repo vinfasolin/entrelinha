@@ -23,7 +23,7 @@ export async function addFirstPiece(page: Page) {
   await page.getByRole('region', { name: 'Peças', exact: true }).getByRole('listitem').first().getByRole('link').click();
   await page.getByRole('group', { name: 'Tamanho' }).getByRole('radio', { name: 'M', exact: true }).check();
   await page.getByRole('button', { name: 'Adicionar à sacola' }).click();
-  await expect(page.getByText('Na sacola.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Sua sacola' })).toBeVisible();
 }
 
 export async function fillCheckout(page: Page, email = 'clarice@example.com') {
@@ -45,7 +45,7 @@ export async function fillCheckout(page: Page, email = 'clarice@example.com') {
 
 export async function buy(page: Page) {
   await addFirstPiece(page);
-  await page.getByRole('link', { name: 'Ver sacola e pagar' }).click();
+  await page.getByRole('link', { name: 'Finalizar compra' }).click();
   await fillCheckout(page);
   await page.getByRole('button', { name: /^Pagar/ }).click();
   await expect(page).toHaveURL(/\/pedido\//);
@@ -79,6 +79,9 @@ export async function checkScreen(page: Page) {
       // Alvos de toque: 44 px de altura, exceto links dentro de frases.
       const inline = el.tagName === 'A' && getComputedStyle(el).display === 'inline';
       if (el.matches('a, button, select, input:not([type=radio])') && !inline && box.height < 43.5) found.push(`alvo pequeno (${Math.round(box.height)} px): ${name}`);
+    }
+    for (const input of document.querySelectorAll<HTMLInputElement>('input:not([type=radio])')) {
+      if (input.checkVisibility() && input.clientWidth < 60) found.push(`campo espremido (${input.clientWidth} px): ${input.name}`);
     }
     return found;
   });

@@ -188,7 +188,11 @@ test('compra só com o teclado', async ({ page, isMobile }) => {
   await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Na sacola.')).toBeVisible();
+  const bag = page.getByRole('dialog', { name: 'Sua sacola' });
+  await expect(bag.getByRole('button', { name: 'Fechar sacola' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(bag).toBeHidden();
+  await expect(add).toBeFocused();
 });
 
 test('administrador envia e o cliente acompanha até a entrega', async ({ page, browser }) => {

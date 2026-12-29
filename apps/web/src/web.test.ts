@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { addItem, total, type CartItem } from './cart';
 import { EMPTY, validate } from './checkout-form';
+import { formatPhone, formatZip } from './format';
 import { describeOrder } from './order-status';
 import type { Order } from './api';
 
-const item: CartItem = { variantId: 1, slug: 'a', name: 'A', size: 'M', priceCents: 1000, quantity: 2, stock: 3 };
+const item: CartItem = { variantId: 1, slug: 'a', name: 'A', size: 'M', priceCents: 1000, quantity: 2, stock: 3, illustration: 'tee', color: '#d6404b' };
 
 describe('sacola', () => {
   it('soma repetidos e respeita o estoque', () => {
@@ -22,6 +23,13 @@ describe('formulário', () => {
       ...EMPTY, 'customer.name': 'Clarice', 'customer.email': 'c@example.com', 'customer.phone': '(11) 91234-5678',
       'shipping.zip': '01310-100', 'shipping.street': 'Rua A', 'shipping.number': '1', 'shipping.city': 'SP', 'shipping.state': 'sp',
     })).toEqual({});
+  });
+});
+
+describe('máscaras', () => {
+  it('formata enquanto a pessoa digita ou cola', () => {
+    expect(['11', '119', '1132345678', '+55 11 91234-5678'].map(formatPhone)).toEqual(['11', '(11) 9', '(11) 3234-5678', '(11) 91234-5678']);
+    expect(['0131', '01310100', '01310-100'].map(formatZip)).toEqual(['0131', '01310-100', '01310-100']);
   });
 });
 

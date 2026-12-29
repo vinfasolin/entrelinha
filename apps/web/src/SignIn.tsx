@@ -1,0 +1,66 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { useAccount } from './account';
+import { api, ApiError } from './api';
+import { Field } from './Field';
+import { useTitle } from './ui';
+
+/** Só aceita caminhos internos, para o link de login não levar a outro site. */
+export const safePath = (path: string | null) => (path && /^\/(?![/\\])/.test(path) ? path : '/pedidos');
+
+export function SignIn() {
+  const [params] = useSearchParams();
+  const target = safePath(params.get('voltar'));
+  const { user, setUser } = useAccount();
+  const navigate = useNavigate();
+  const form = useRef<HTMLFormElement>(null);
+  const [creating, setCreating] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState('');
+  const [sending, setSending] = useState(false);
+  useTitle(creating ? 'Criar conta' : 'Entrar');
+
+  if (user && !sending) return <Navigate to={target} replace />;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    setSending(true);
+    setErrors({});
+    setFailure('');
+    try {
+      const input = { name: data.name ?? '', email: data.email ?? '', password: data.password ?? '' };
+      setUser(await (creating ? api.register(input) : api.login(input)));
+      await navigate(target, { replace: true });
+    } catch (e) {
+      const error = e as ApiError;
+      setSending(false);
+      if (error.fields?.length) {
+        setErrors(Object.fromEntries(error.fields.map((f) => [f.path, f.message])));
+        (form.current?.elements.namedItem(error.fields[0]!.path) as HTMLInputElement | null)?.focus();
+      } else setFailure(error.message);
+    }
+  }
+
+  return (
+    <div className="wrap page"><div className="narrow">
+      <h1>{creating ? 'Criar conta' : 'Entrar'}</h1>
+      <p>{creating ? 'Com uma conta, seus pedidos ficam guardados em um só lugar.' : 'Acompanhe seus pedidos e pagamentos.'}</p>
+      <form ref={form} onSubmit={submit} noValidate>
+        {creating && <Field name="name" label="Nome completo" autoComplete="name" error={errors.name} />}
+        <Field name="email" label="E-mail" type="email" autoComplete="email" error={errors.email} />
+        <Field
+          name="password" label="Senha" type="password" error={errors.password}
+          autoComplete={creating ? 'new-password' : 'current-password'}
+          hint={creating ? 'Use pelo menos 10 caracteres.' : undefined}
+        />
+        {failure && <div className="notice error" role="alert"><p>{failure}</p></div>}
+        <button className="button" disabled={sending}>{creating ? 'Criar conta' : 'Entrar'}</button>
+      </form>
+      <button className="link" onClick={() => { setCreating(!creating); setErrors({}); setFailure(''); }}>
+        {creating ? 'Já tenho conta' : 'Criar uma conta'}
+      </button>
+    </div></div>
+  );
+}

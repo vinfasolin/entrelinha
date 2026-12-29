@@ -13,6 +13,16 @@ export interface Order {
     status: 'creating' | 'pending' | 'approved' | 'declined' | 'failed' | 'cancelled' | 'expired';
   } | null;
 }
+export interface User { name: string; email: string; role: 'customer' | 'admin' }
+export interface OrderSummary {
+  id: string; status: Order['status']; totalCents: number; createdAt: string;
+  customerName: string; itemCount: number; firstItem: string;
+}
+export interface OrderPage { data: OrderSummary[]; pagination: { page: number; pageSize: number; total: number } }
+export interface Transaction {
+  id: string; status: string; provider: string; amountCents: number; createdAt: string;
+  events: { from: string | null; to: string; source: string; createdAt: string }[];
+}
 export interface OrderPayload {
   customer: { name: string; email: string; phone: string };
   shipping: { zip: string; street: string; number: string; complement: string; city: string; state: string };
@@ -25,7 +35,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {
@@ -36,16 +46,27 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError(0, 'Não foi possível falar com a loja. Verifique sua conexão e tente de novo.');
   }
+  if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) {
     throw new ApiError(res.status, body?.error?.message ?? 'A loja está fora do ar. Tente de novo em instantes.', body?.error?.fields);
   }
-  return body.data;
+  return body;
 }
+const call = <T,>(path: string, init?: RequestInit) => request<{ data: T }>(path, init).then((body) => body.data);
 const post = <T,>(path: string, body: object = {}, headers = {}) =>
   call<T>(path, { method: 'POST', body: JSON.stringify(body), headers });
 
 export const api = {
+  me: () => call<User | null>('/auth/me'),
+  register: (input: { name: string; email: string; password: string }) => post<User>('/auth/register', input),
+  login: ({ email, password }: { email: string; password: string }) => post<User>('/auth/login', { email, password }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  history: ({ admin, status, page }: { admin: boolean; status: string; page: number }) => {
+    const query = new URLSearchParams({ page: String(page), ...(status && { status }) });
+    return request<OrderPage>(`${admin ? '/admin' : ''}/orders?${query}`);
+  },
+  transactions: (id: string) => call<Transaction[]>(`/orders/${encodeURIComponent(id)}/payments`),
   config: () => call<{ gateway: string; simulationEnabled: boolean }>('/config'),
   products: () => call<Product[]>('/products'),
   product: (slug: string) => call<Product>(`/products/${encodeURIComponent(slug)}`),

@@ -376,6 +376,72 @@ describe('contas', () => {
     expect((await post(app, '/auth/register', { ...person('Ana'), password: 'curta' })).status).toBe(422);
   });
 
+  it.each([
+    ['nome curto', { name: 'Al' }, 'name', 'Informe seu nome completo.'],
+    ['nome só com espaços', { name: '     ' }, 'name', 'Informe seu nome completo.'],
+    ['e-mail sem domínio', { email: 'clarice@' }, 'email', 'E-mail inválido.'],
+    ['sem e-mail', { email: undefined }, 'email', 'Informe seu e-mail.'],
+    ['senha de 9 caracteres', { password: '123456789' }, 'password', 'Use pelo menos 10 caracteres.'],
+    ['senha de 129 caracteres', { password: 'a'.repeat(129) }, 'password', 'Use até 128 caracteres.'],
+    ['sem senha', { password: undefined }, 'password', 'Informe uma senha.'],
+  ])('recusa cadastro com %s', async (_, change, path, message) => {
+    const res = await post(build().app, '/auth/register', { ...person('Clarice'), ...change });
+    expect([res.status, res.body.error.fields]).toEqual([422, [{ path, message }]]);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('pede a senha quando ela vem vazia, em vez de dizer que está errada', async () => {
+    const res = await post(build().app, '/auth/login', { email: 'clarice@example.com', password: '' });
+    expect([res.status, res.body.error.fields]).toEqual([422, [{ path: 'password', message: 'Informe sua senha.' }]]);
+  });
+
+  it('trata o mesmo e-mail com outra escrita como a mesma conta, mesmo em cadastros simultâneos', async () => {
+    const { app } = build();
+    const emails = ['clarice@example.com', ' Clarice@Example.com ', 'CLARICE@EXAMPLE.COM'];
+    const results = await Promise.all(emails.map((email) => post(app, '/auth/register', { ...person('Clarice'), email })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect((await db.query('SELECT email FROM users')).rows).toEqual([{ email: 'clarice@example.com' }]);
+  });
+
+  it('não deixa ninguém se cadastrar como administrador', async () => {
+    const { app } = build();
+    const agent = request.agent(app);
+    const res = await agent.post('/api/v1/auth/register').send({ ...person('Clarice'), role: 'admin' });
+    expect(res.body.data.role).toBe('customer');
+    expect((await agent.get('/api/v1/admin/orders')).status).toBe(403);
+    expect((await request(app).get('/api/v1/admin/orders')).status).toBe(401);
+  });
+
+  it('sair encerra só a sessão daquele aparelho, e o cookie antigo deixa de valer', async () => {
+    const { app } = build();
+    const phone = await signUp(app, 'Clarice');
+    const login = await post(app, '/auth/login', { email: 'clarice@example.com', password: 'uma senha longa' });
+    const cookie = login.headers['set-cookie']![0]!.split(';')[0]!;
+    const me = async () => (await request(app).get('/api/v1/auth/me').set('Cookie', cookie)).body.data;
+    expect(await me()).toMatchObject({ name: 'Clarice Teste' });
+    await request(app).post('/api/v1/auth/logout').set('Cookie', cookie).expect(204);
+    expect(await me()).toBeNull();
+    expect((await phone.get('/api/v1/auth/me')).body.data).not.toBeNull();
+  });
+
+  it('não aceita sessão vencida nem token inventado', async () => {
+    const { app } = build();
+    const agent = await signUp(app, 'Clarice');
+    await db.query(`UPDATE sessions SET expires_at = now() - interval '1 second'`);
+    expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
+    expect((await agent.get('/api/v1/orders')).status).toBe(401);
+    const stolen = (await db.query('SELECT token_hash FROM sessions')).rows[0].token_hash;
+    for (const token of [stolen, `' OR 1=1 --`, '']) {
+      const res = await request(app).get('/api/v1/orders').set('Cookie', `entrelinha_session=${token}`);
+      expect(res.status, token).toBe(401);
+    }
+  });
+
+  it('com HTTPS, o cookie só trafega cifrado', async () => {
+    const res = await post(build({ COOKIE_SECURE: true }).app, '/auth/register', person('Clarice'));
+    expect(res.headers['set-cookie']![0]).toMatch(/; Secure/);
+  });
+
   it('limita tentativas de login', async () => {
     const { app } = createApp({ db, gateway, env, log: pino({ level: 'silent' }), loginsPerMinute: 1 });
     await post(app, '/auth/login', { email: 'a@example.com', password: 'x' });

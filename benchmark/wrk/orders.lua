@@ -10,7 +10,7 @@ function request()
     math.random(0, 65535), math.random(0, 65535), math.random(0, 65535), math.random(0, 4095),
     math.random(0, 4095), math.random(0, 65535), math.random(0, 65535), math.random(0, 65535))
   local body = '{"customer":{"name":"Clarice Teste","email":"clarice@example.com","phone":"11912345678"},'
-    .. '"shipping":{"zip":"01310100","street":"Av. Paulista","number":"1000","city":"Sao Paulo","state":"SP"},'
+    .. '"shipping":{"zip":"01310100","street":"Av. Paulista","number":"1000","district":"Bela Vista","city":"Sao Paulo","state":"SP"},'
     .. '"items":[{"variantId":' .. variants[math.random(#variants)] .. ',"quantity":1}]}'
   return wrk.format("POST", "/api/v1/orders", { ["Content-Type"] = "application/json", ["Idempotency-Key"] = key }, body)
 end

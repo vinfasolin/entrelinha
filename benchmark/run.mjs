@@ -45,7 +45,7 @@ function wrk(api, path, time, script) {
 
 const order = {
   customer: { name: 'Clarice Teste', email: 'clarice@example.com', phone: '11912345678' },
-  shipping: { zip: '01310100', street: 'Av. Paulista', number: '1000', city: 'São Paulo', state: 'SP' },
+  shipping: { zip: '01310100', street: 'Av. Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', state: 'SP' },
   items: [{ variantId: 1, quantity: 1 }],
 };
 const post = async (port, path, body = {}, headers = {}) => {

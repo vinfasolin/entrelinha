@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailField, nameField } from '../../http/fields.js';
 
 const text = (max: number, message: string) => z.string({ error: message }).trim().min(1, message).max(max);
 const digits = (pattern: RegExp, message: string) =>
@@ -9,8 +10,8 @@ const digits = (pattern: RegExp, message: string) =>
 
 export const createOrderSchema = z.object({
   customer: z.object({
-    name: z.string({ error: 'Informe seu nome.' }).trim().min(3, 'Informe seu nome completo.').max(120),
-    email: z.string({ error: 'Informe seu e-mail.' }).trim().toLowerCase().pipe(z.email('E-mail inválido.')),
+    name: nameField,
+    email: emailField,
     phone: digits(/^\d{10,11}$/, 'Informe o telefone com DDD.'),
   }),
   shipping: z.object({

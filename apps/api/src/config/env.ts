@@ -11,6 +11,11 @@ const schema = z.object({
   GATEWAY_TOKEN: z.string().min(1),
   GATEWAY_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   ENABLE_PAYMENT_SIMULATION: flag,
+  /** Vazio desativa a rota de webhooks. */
+  WEBHOOK_SECRET: z.union([z.literal(''), z.string().min(16)]).default(''),
+  COOKIE_SECURE: flag,
+  WRITES_PER_MINUTE: z.coerce.number().int().positive().default(40),
+  LOGINS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 

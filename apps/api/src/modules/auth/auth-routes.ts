@@ -1,0 +1,57 @@
+import { Router, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
+import { emailField, nameField } from '../../http/fields.js';
+import { SESSION_COOKIE, SESSION_DAYS, type AuthService, type User } from './auth-service.js';
+
+const registerSchema = z.object({
+  name: nameField,
+  email: emailField,
+  password: z
+    .string({ error: 'Informe uma senha.' })
+    .min(10, 'Use pelo menos 10 caracteres.')
+    .max(128, 'Use até 128 caracteres.'),
+});
+const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).max(128, 'Use até 128 caracteres.') });
+
+const publicUser = ({ name, email, role }: User) => ({ name, email, role });
+
+export function authRoutes(auth: AuthService, options: { cookieSecure: boolean; attemptsPerMinute: number }): Router {
+  const router = Router();
+  // HttpOnly tira o token do alcance do JavaScript; SameSite bloqueia envio por outros sites.
+  const cookie = { httpOnly: true, sameSite: 'lax', secure: options.cookieSecure, path: '/api' } as const;
+  const attempts = rateLimit({
+    windowMs: 60_000,
+    limit: options.attemptsPerMinute,
+    standardHeaders: false,
+    legacyHeaders: false,
+    message: { error: { code: 'rate_limited', message: 'Muitas tentativas. Aguarde um minuto.' } },
+  });
+
+  async function respond(res: Response, status: number, user: User) {
+    const token = await auth.openSession(user);
+    res.cookie(SESSION_COOKIE, token, { ...cookie, maxAge: SESSION_DAYS * 86_400_000 });
+    res.status(status).json({ data: publicUser(user) });
+  }
+
+  router.post('/auth/register', attempts, async (req, res) => {
+    await respond(res, 201, await auth.register(registerSchema.parse(req.body)));
+  });
+
+  router.post('/auth/login', attempts, async (req, res) => {
+    const { email, password } = loginSchema.parse(req.body);
+    await respond(res, 200, await auth.login(email, password));
+  });
+
+  router.post('/auth/logout', async (req, res) => {
+    await auth.closeSession(req);
+    res.clearCookie(SESSION_COOKIE, cookie).status(204).end();
+  });
+
+  router.get('/auth/me', async (req, res) => {
+    const user = await auth.user(req);
+    res.json({ data: user && publicUser(user) });
+  });
+
+  return router;
+}

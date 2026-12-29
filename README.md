@@ -97,6 +97,8 @@ O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nes
 | `WEBHOOK_SECRET` | Segredo que assina os webhooks. Vazio desliga a rota |
 | `COOKIE_SECURE` | `true` quando a loja estiver em HTTPS |
 | `LOGINS_PER_MINUTE`, `WRITES_PER_MINUTE` | Limites por IP |
+| `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTACT` | Token de cotação e e-mail de contato exigido pelo Melhor Envio. Sem token, o frete é estimado |
+| `MELHOR_ENVIO_BASE_URL`, `SHIPPING_ORIGIN_ZIP` | Endereço do Melhor Envio e CEP de origem |
 | `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o Pix manualmente |
 
 ## Pagamento
@@ -143,7 +145,12 @@ GATEWAY_TOKEN=<seu token>
 
 No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`. Depois, recrie os contêineres com `docker compose --profile full up -d`.
 
-Os testes de ponta a ponta esperam o sandbox local, porque provocam falhas nele. Com o `.env` apontado para o staging oficial, volte ao padrão antes de rodar a suíte completa.
+Os testes de ponta a ponta esperam o sandbox local, porque provocam falhas nele. Eles também esperam o frete estimado. Com tokens no `.env`, suba a loja para os testes assim, sem editar o arquivo:
+
+```bash
+DOCKER_GATEWAY_BASE_URL= GATEWAY_TOKEN= SANDBOX_TOKEN= MELHOR_ENVIO_TOKEN= \
+  LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up -d --build --wait
+```
 
 ### Fluxo
 
@@ -183,7 +190,10 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 ### CEP e frete
 
 - **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
-- **Frete:** calculado pela própria API, por região e peso, a partir de São Paulo. **Os valores e prazos são estimativas, não uma cotação de transportadora**: os Correios exigem contrato para usar a API de preços, e o Melhor Envio exige conta e token. A tabela fica em `modules/shipping/rates.ts`.
+- **Frete:** cotado no [Melhor Envio](https://docs.melhorenvio.com.br) (PAC e SEDEX, ambiente de testes), pelas medidas e pelo peso das peças embaladas. Só CEP, medidas, peso e valor das peças são enviados, nunca dados de quem compra. **Testado no serviço real em 29/12/2026.**
+- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts`), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
+- **Configuração:** crie uma conta gratuita no [ambiente de testes](https://sandbox.melhorenvio.com.br), gere um token só com a permissão `shipping-calculate` e preencha `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTACT` no `.env`.
+- **O frete não muda em silêncio.** A cotação vale por 10 minutos. Se o valor não for mais o que a pessoa viu, o pedido responde 409 (`shipping_changed`) e a loja mostra o novo.
 - **O valor cobrado é sempre recalculado ao criar o pedido.** O cliente envia só o tipo de entrega.
 
 ## Decisões de arquitetura
@@ -217,7 +227,7 @@ e2e/               testes no navegador
 
 - Pedidos feitos sem conta são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
 - Não há confirmação de e-mail nem recuperação de senha.
-- O frete usa uma tabela estimada, sem cotação de transportadora.
+- As medidas das peças embaladas são estimadas, e o ambiente de testes do Melhor Envio pode ter preços diferentes dos reais.
 - Os limites por IP ficam na memória de cada processo.
 - Se a API cair durante a criação do Pix, a cobrança pode existir no gateway sem registro do id. A tentativa é marcada como falha após 1 minuto e pode ser refeita.
 

@@ -788,7 +788,8 @@
                   "password": {
                     "type": "string",
                     "minLength": 10,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Pelo menos uma letra maiúscula, uma minúscula, um número e um caractere especial."
                   }
                 }
               }

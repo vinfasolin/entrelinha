@@ -2,6 +2,7 @@ import { Router, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { emailField, nameField } from '../../http/fields.js';
+import { missingRules } from './password-rules.js';
 import { SESSION_COOKIE, SESSION_DAYS, type AuthService, type User } from './auth-service.js';
 
 const registerSchema = z.object({
@@ -9,8 +10,11 @@ const registerSchema = z.object({
   email: emailField,
   password: z
     .string({ error: 'Informe uma senha.' })
-    .min(10, 'Use pelo menos 10 caracteres.')
-    .max(128, 'Use até 128 caracteres.'),
+    .max(128, 'Use até 128 caracteres.')
+    .superRefine((password, ctx) => {
+      const missing = missingRules(password);
+      if (missing.length) ctx.addIssue({ code: 'custom', message: `Falta na senha: ${missing.join(', ')}.` });
+    }),
 });
 const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).min(1, 'Informe sua senha.').max(128, 'Use até 128 caracteres.') });
 

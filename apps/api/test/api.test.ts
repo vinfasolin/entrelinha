@@ -3,6 +3,7 @@ import pg from 'pg';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hashPassword } from '../src/modules/auth/password.js';
 import { createApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
@@ -332,7 +333,7 @@ describe('pagamento', () => {
   });
 });
 
-const person = (name: string) => ({ name: `${name} Teste`, email: `${name.toLowerCase()}@example.com`, password: 'uma senha longa' });
+const person = (name: string) => ({ name: `${name} Teste`, email: `${name.toLowerCase()}@example.com`, password: 'Uma senha l0nga!' });
 async function signUp(app: ReturnType<typeof build>['app'], name: string) {
   const agent = request.agent(app);
   expect((await agent.post('/api/v1/auth/register').send(person(name))).status).toBe(201);
@@ -358,7 +359,7 @@ describe('contas', () => {
     await agent.post('/api/v1/auth/logout').expect(204);
     expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
 
-    const login = await post(app, '/auth/login', { email: 'CLARICE@example.com', password: 'uma senha longa' });
+    const login = await post(app, '/auth/login', { email: 'CLARICE@example.com', password: 'Uma senha l0nga!' });
     expect(login.status).toBe(200);
     expect(login.headers['set-cookie']![0]).toMatch(/HttpOnly; SameSite=Lax/);
     const stored = await db.query('SELECT password_hash, token_hash FROM users, sessions');
@@ -381,8 +382,9 @@ describe('contas', () => {
     ['nome só com espaços', { name: '     ' }, 'name', 'Informe seu nome completo.'],
     ['e-mail sem domínio', { email: 'clarice@' }, 'email', 'E-mail inválido.'],
     ['sem e-mail', { email: undefined }, 'email', 'Informe seu e-mail.'],
-    ['senha de 9 caracteres', { password: '123456789' }, 'password', 'Use pelo menos 10 caracteres.'],
-    ['senha de 129 caracteres', { password: 'a'.repeat(129) }, 'password', 'Use até 128 caracteres.'],
+    ['senha curta', { password: 'Abc1!' }, 'password', 'Falta na senha: 10 caracteres.'],
+    ['senha sem variedade', { password: 'umasenhalonga' }, 'password', 'Falta na senha: letra maiúscula, número, caractere especial.'],
+    ['senha de 132 caracteres', { password: 'Aa1!'.repeat(33) }, 'password', 'Use até 128 caracteres.'],
     ['sem senha', { password: undefined }, 'password', 'Informe uma senha.'],
   ])('recusa cadastro com %s', async (_, change, path, message) => {
     const res = await post(build().app, '/auth/register', { ...person('Clarice'), ...change });
@@ -403,6 +405,11 @@ describe('contas', () => {
     expect((await db.query('SELECT email FROM users')).rows).toEqual([{ email: 'clarice@example.com' }]);
   });
 
+  it('quem já tinha uma senha mais simples continua entrando', async () => {
+    await db.query('INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)', ['Ana Antiga', 'ana@example.com', await hashPassword('senha antiga')]);
+    expect((await post(build().app, '/auth/login', { email: 'ana@example.com', password: 'senha antiga' })).status).toBe(200);
+  });
+
   it('não deixa ninguém se cadastrar como administrador', async () => {
     const { app } = build();
     const agent = request.agent(app);
@@ -415,7 +422,7 @@ describe('contas', () => {
   it('sair encerra só a sessão daquele aparelho, e o cookie antigo deixa de valer', async () => {
     const { app } = build();
     const phone = await signUp(app, 'Clarice');
-    const login = await post(app, '/auth/login', { email: 'clarice@example.com', password: 'uma senha longa' });
+    const login = await post(app, '/auth/login', { email: 'clarice@example.com', password: 'Uma senha l0nga!' });
     const cookie = login.headers['set-cookie']![0]!.split(';')[0]!;
     const me = async () => (await request(app).get('/api/v1/auth/me').set('Cookie', cookie)).body.data;
     expect(await me()).toMatchObject({ name: 'Clarice Teste' });

@@ -16,7 +16,7 @@ export const sendWebhook = (body: unknown) => sandbox('POST', '/_sandbox/webhook
 
 export const restock = () => sql(`UPDATE product_variants SET stock = 20 WHERE size <> 'GG'`);
 
-export const newPerson = () => ({ name: 'Clarice Teste', email: `teste.${Date.now()}.${Math.random().toString(36).slice(2, 8)}@example.com`, password: 'uma senha longa' });
+export const newPerson = () => ({ name: 'Clarice Teste', email: `teste.${Date.now()}.${Math.random().toString(36).slice(2, 8)}@example.com`, password: 'Uma senha l0nga!' });
 
 export async function addFirstPiece(page: Page) {
   await page.goto('/');
@@ -76,6 +76,7 @@ export async function checkScreen(page: Page) {
       const name = `<${el.tagName.toLowerCase()} class="${el.className}"> ${(el.textContent ?? '').slice(0, 40)}`;
       if (box.width && (box.right > width + 1 || box.left < -1)) found.push(`fora da tela: ${name}`);
       if (getComputedStyle(el).overflow === 'visible' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) found.push(`texto vaza: ${name}`);
+      if (el.matches('.button') && box.height > 100) found.push(`botão esticado (${Math.round(box.height)} px): ${name}`);
       // Alvos de toque: 44 px de altura, exceto links dentro de frases.
       const inline = el.tagName === 'A' && getComputedStyle(el).display === 'inline';
       if (el.matches('a, button, select, input:not([type=radio])') && !inline && box.height < 43.5) found.push(`alvo pequeno (${Math.round(box.height)} px): ${name}`);

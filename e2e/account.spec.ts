@@ -23,7 +23,7 @@ test('cadastro vazio aponta cada campo e leva ao primeiro', async ({ page }) => 
   await checkScreen(page);
 });
 
-test('senha curta é explicada, e corrigir basta para concluir', async ({ page }) => {
+test('senha fraca é recusada, os requisitos são marcados ao digitar, e corrigir basta para concluir', async ({ page }) => {
   const person = newPerson();
   await page.goto('/entrar');
   await page.getByRole('button', { name: 'Criar uma conta' }).click();
@@ -34,7 +34,15 @@ test('senha curta é explicada, e corrigir basta para concluir', async ({ page }
   await expect(page.getByLabel('Senha')).toBeFocused();
   await expect(page.getByLabel('Senha')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByLabel('E-mail')).toHaveValue(person.email);
+  await expect(page.getByText('Falta na senha: 10 caracteres, letra maiúscula, número, caractere especial.')).toBeVisible();
+  const met = page.locator('.rules .met');
+  await expect(met).toHaveText(['✓ Uma letra minúscula (cumprido)']);
+  await page.getByLabel('Senha').fill('Curta1!');
+  await expect(met).toHaveCount(4);
   await page.getByLabel('Senha').fill(person.password);
+  await expect(met).toHaveCount(5);
+  await page.getByRole('button', { name: 'Mostrar senha' }).click();
+  await expect(page.getByLabel('Senha')).toHaveAttribute('type', 'text');
   await page.getByLabel('Senha').press('Enter');
   await expect(page.getByRole('heading', { name: 'Meus pedidos' })).toBeVisible();
   await expect(page.getByText(person.name)).toBeVisible();

@@ -71,6 +71,9 @@ test('pedido pendente e pago', async ({ page }) => {
 test('conta e histórico', async ({ page }) => {
   await page.goto('/entrar');
   await review(page, 'entrar');
+  await page.getByRole('button', { name: 'Criar uma conta' }).click();
+  await page.getByLabel('Senha').fill('Senha curta');
+  await review(page, 'cadastro');
   await signUp(page);
   await buy(page);
   await page.goto('/pedidos');

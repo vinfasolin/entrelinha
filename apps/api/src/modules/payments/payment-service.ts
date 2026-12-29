@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import { withTransaction, type Db, type Tx } from '../../db/pool.js';
 import { AppError, notFound } from '../../http/errors.js';
+import type { WebhookEvent } from '../webhooks/webhook-routes.js';
 import { closeOrder, lockOrder, type OrderRow } from '../orders/order-repository.js';
 import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway } from './gateway.js';
 import { canTransition, type PaymentStatus } from './payment-state.js';
@@ -64,7 +65,7 @@ export class PaymentService {
     // Uma cobrança recém-criada não pode nascer aprovada: ninguém pagou ainda.
     const status = remote.status === 'approved' ? 'failed' : remote.status;
     await withTransaction(this.db, async (tx) => {
-      const current = await this.lockPayment(tx, payment.id);
+      const current = (await this.lockPayment(tx, payment.id))!;
       if (!canTransition(current.status, status)) {
         throw new AppError(409, 'payment_closed', 'O pedido foi encerrado antes de o Pix ser gerado.');
       }
@@ -110,6 +111,36 @@ export class PaymentService {
     await this.act(active, action, 'simulation');
   }
 
+  /**
+   * Aplica um aviso do gateway, já autenticado. Eventos repetidos ou atrasados
+   * não têm efeito: a chave primária e a máquina de estados garantem isso.
+   */
+  async applyWebhook({ id, data }: WebhookEvent): Promise<'applied' | 'ignored' | 'duplicate'> {
+    return withTransaction(this.db, async (tx) => {
+      const payment = await this.lockPayment(tx, data.reference);
+      if (!payment) throw notFound('Pagamento');
+      const seen = await tx.query('SELECT 1 FROM webhook_events WHERE id = $1', [id]);
+      if (seen.rowCount) return 'duplicate';
+      if (payment.status === 'creating') {
+        // O aviso chegou antes da resposta da criação: o gateway deve reenviar.
+        throw new AppError(409, 'payment_in_progress', 'O pagamento ainda está sendo criado.');
+      }
+      if (
+        payment.provider !== this.gateway.name ||
+        payment.provider_id !== data.id ||
+        payment.amount_cents !== Math.round(data.amount * 100)
+      ) {
+        throw new AppError(422, 'payment_mismatch', 'O evento não corresponde ao pagamento.');
+      }
+      const outcome = (await this.settleIn(tx, payment, data.status, 'webhook')) ? 'applied' : 'ignored';
+      await tx.query('INSERT INTO webhook_events (id, payment_id, status, outcome) VALUES ($1, $2, $3, $4)', [
+        id, payment.id, data.status, outcome,
+      ]);
+      if (outcome === 'ignored') this.log.warn({ paymentId: payment.id, from: payment.status, to: data.status }, 'webhook ignorado');
+      return outcome;
+    });
+  }
+
   /** Encerra pedidos vencidos e devolve o estoque. Seguro com várias instâncias. */
   async expireOverdue(): Promise<number> {
     return withTransaction(this.db, async (tx) => {
@@ -145,22 +176,23 @@ export class PaymentService {
 
   /** Aplica o estado final ao pagamento e ao pedido na mesma transação. */
   private settle(paymentId: string, to: PaymentStatus, source: string): Promise<boolean> {
-    return withTransaction(this.db, async (tx) => {
-      const payment = await this.lockPayment(tx, paymentId);
-      if (!canTransition(payment.status, to)) return false;
-      if (to === 'approved') {
-        const order = await lockOrder(tx, payment.order_id);
-        const payable =
-          order?.status === 'awaiting_payment' &&
-          order.expires_at > new Date() &&
-          order.total_cents === payment.amount_cents;
-        if (!payable) return false;
-        await closeOrder(tx, payment.order_id, 'paid');
-      }
-      if (to === 'cancelled') await closeOrder(tx, payment.order_id, 'cancelled');
-      await this.transition(tx, payment, to, source);
-      return true;
-    });
+    return withTransaction(this.db, async (tx) => this.settleIn(tx, (await this.lockPayment(tx, paymentId))!, to, source));
+  }
+
+  private async settleIn(tx: Tx, payment: PaymentRow, to: PaymentStatus, source: string): Promise<boolean> {
+    if (!canTransition(payment.status, to)) return false;
+    if (to === 'approved') {
+      const order = await lockOrder(tx, payment.order_id);
+      const payable =
+        order?.status === 'awaiting_payment' &&
+        order.expires_at > new Date() &&
+        order.total_cents === payment.amount_cents;
+      if (!payable) return false;
+      await closeOrder(tx, payment.order_id, 'paid');
+    }
+    if (to === 'cancelled') await closeOrder(tx, payment.order_id, 'cancelled');
+    await this.transition(tx, payment, to, source);
+    return true;
   }
 
   private async lockOpenOrder(tx: Tx, id: string): Promise<OrderRow> {
@@ -181,10 +213,10 @@ export class PaymentService {
   }
 
   /** Trava sempre o pedido antes do pagamento, mantendo a ordem dos locks. */
-  private async lockPayment(tx: Tx, id: string): Promise<PaymentRow> {
+  private async lockPayment(tx: Tx, id: string): Promise<PaymentRow | undefined> {
     await tx.query('SELECT 1 FROM orders WHERE id = (SELECT order_id FROM payments WHERE id = $1) FOR UPDATE', [id]);
     const { rows } = await tx.query<PaymentRow>('SELECT * FROM payments WHERE id = $1 FOR UPDATE', [id]);
-    return rows[0]!;
+    return rows[0];
   }
 
   private async transition(tx: Tx, payment: PaymentRow, to: PaymentStatus, source: string) {

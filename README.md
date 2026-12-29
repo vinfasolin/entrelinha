@@ -73,11 +73,12 @@ npm run test:e2e
 | Arquivo | O que verifica |
 |---|---|
 | `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
+| `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
 | `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
-Os três primeiros rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
+Todos, menos o último, rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
 
 ```bash
 npx playwright show-report
@@ -195,6 +196,7 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 
 - **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
 - **Frete:** cotado no [Melhor Envio](https://docs.melhorenvio.com.br) (PAC e SEDEX, ambiente de testes), pelas medidas e pelo peso das peças embaladas. Só CEP, medidas, peso e valor das peças são enviados, nunca dados de quem compra. **Testado no serviço real em 29/12/2026.**
+- **O CEP vale para a loja toda.** Informado na página da peça ou na janela da sacola, ele segue até o pagamento, junto com o tipo de entrega. Fica guardado só no navegador.
 - **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts`), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
 - **Configuração:** crie uma conta gratuita no [ambiente de testes](https://sandbox.melhorenvio.com.br), gere um token só com a permissão `shipping-calculate` e preencha `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTACT` no `.env`.
 - **O frete não muda em silêncio.** A cotação vale por 10 minutos. Se o valor não for mais o que a pessoa viu, o pedido responde 409 (`shipping_changed`) e a loja mostra o novo.

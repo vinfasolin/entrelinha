@@ -92,7 +92,7 @@ function OrderDetail({ id }: { id: string }) {
         <div className="actions">
           {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id))}>{busy ? 'Gerando o Pix…' : 'Gerar novo Pix'}</button>}
           {open && !cancelling && <button className="button secondary" disabled={busy} onClick={() => setCancelling(true)}>Cancelar pedido</button>}
-          {!open && <Link className="button" to="/">Voltar à loja</Link>}
+          {!open && <Link className="button secondary" to="/">Voltar à loja</Link>}
         </div>
         {open && cancelling && (
           <div className="notice error" role="group" aria-label="Confirmar cancelamento">

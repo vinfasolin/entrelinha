@@ -1,6 +1,7 @@
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 use axum::http::{HeaderMap, StatusCode, header};
+use regex::Regex;
 use scrypt::{Params, scrypt};
 use serde::Serialize;
 use serde_json::Value;
@@ -89,16 +90,36 @@ fn session_token(headers: &HeaderMap) -> Option<&str> {
     cookies.split(';').find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('='))
 }
 
+/// A mesma lista aparece na loja (`apps/web/src/password-rules.ts`). A regra que vale é a da API.
+fn missing_rules(password: &str) -> Vec<&'static str> {
+    static RULES: LazyLock<[(&str, Regex); 5]> = LazyLock::new(|| {
+        [
+            ("10 caracteres", "(?s)^.{10,}$"),
+            ("letra maiúscula", r"\p{Lu}"),
+            ("letra minúscula", r"\p{Ll}"),
+            ("número", "[0-9]"),
+            ("caractere especial", r"[^\p{L}\p{M}\p{N}\s]"),
+        ]
+        .map(|(label, pattern)| (label, Regex::new(pattern).unwrap()))
+    });
+    RULES.iter().filter(|(_, rule)| !rule.is_match(password)).map(|(label, _)| *label).collect()
+}
+
 pub async fn register(db: &PgPool, body: &Value) -> Result<User> {
     let mut errors = Errors::default();
     let name = errors.name(&body["name"], "name");
     let email = errors.email(&body["email"], "email");
     let password = body["password"].as_str().unwrap_or_default().to_owned();
-    match body["password"].as_str().map(|p| p.chars().count()) {
-        None => errors.add("password", "Informe uma senha."),
-        Some(0..10) => errors.add("password", "Use pelo menos 10 caracteres."),
-        Some(129..) => errors.add("password", "Use até 128 caracteres."),
-        _ => {}
+    if body["password"].is_string() {
+        if password.chars().count() > 128 {
+            errors.add("password", "Use até 128 caracteres.");
+        }
+        let missing = missing_rules(&password);
+        if !missing.is_empty() {
+            errors.add("password", format!("Falta na senha: {}.", missing.join(", ")));
+        }
+    } else {
+        errors.add("password", "Informe uma senha.");
     }
     errors.finish()?;
 
@@ -121,7 +142,7 @@ pub async fn login(db: &PgPool, body: &Value) -> Result<User> {
     let mut errors = Errors::default();
     let email = errors.email(&body["email"], "email");
     let password = body["password"].as_str().unwrap_or_default().to_owned();
-    if !body["password"].is_string() {
+    if password.is_empty() {
         errors.add("password", "Informe sua senha.");
     } else if password.chars().count() > 128 {
         errors.add("password", "Use até 128 caracteres.");
@@ -212,6 +233,21 @@ mod tests {
         assert!(verify_password("uma senha longa", &stored).unwrap());
         assert!(!verify_password("outra senha", &stored).unwrap());
         assert!(!verify_password("uma senha longa", "").unwrap());
+    }
+
+    #[test]
+    fn lists_what_a_password_lacks() {
+        for (password, missing) in [
+            ("Uma senha l0nga!", vec![]),
+            ("Ação2026#ok", vec![]),
+            ("Abc1!", vec!["10 caracteres"]),
+            ("Uma senha longa!", vec!["número"]),
+            ("123456789", vec!["10 caracteres", "letra maiúscula", "letra minúscula", "caractere especial"]),
+            // Acento decomposto não conta como caractere especial.
+            ("Canca\u{303}o antiga 1", vec!["caractere especial"]),
+        ] {
+            assert_eq!(missing_rules(password), missing, "{password}");
+        }
     }
 
     #[test]

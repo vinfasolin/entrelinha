@@ -9,9 +9,9 @@ use uuid::Uuid;
 use crate::{
     auth::{User, hex},
     error::{AppError, Result},
+    shipping::Freight,
     validation::CreateOrder,
 };
-use axum::http::StatusCode;
 
 #[derive(FromRow)]
 pub struct OrderRow {
@@ -30,7 +30,9 @@ pub async fn lock(tx: &mut PgConnection, id: Uuid) -> Result<Option<OrderRow>> {
 /// Só sai de "awaiting_payment"; os demais estados são finais.
 pub async fn close(tx: &mut PgConnection, id: Uuid, status: &str) -> Result<()> {
     let changed = sqlx::query(
-        "UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 AND status = 'awaiting_payment'",
+        "UPDATE orders SET status = $2, updated_at = now(),
+                fulfillment = CASE WHEN $2 = 'paid' THEN 'preparing' END
+         WHERE id = $1 AND status = 'awaiting_payment'",
     )
     .bind(id)
     .bind(status)
@@ -66,6 +68,9 @@ struct ViewRow {
     expires_at: DateTime<Utc>,
     created_at: DateTime<Utc>,
     customer_email: String,
+    delivery: SqlJson<Value>,
+    fulfillment: Option<SqlJson<Value>>,
+    recipient: SqlJson<Value>,
     items: SqlJson<Value>,
     payment: Option<SqlJson<Value>>,
 }
@@ -100,6 +105,11 @@ pub async fn assert_access(db: &PgPool, id: Uuid, user: Option<&User>) -> Result
 pub async fn find(db: &PgPool, id: Uuid, user: Option<&User>) -> Result<Value> {
     let row: Option<ViewRow> = sqlx::query_as(
         "SELECT o.id, o.user_id, o.status, o.total_cents, o.expires_at, o.created_at, o.customer_email,
+                json_build_object('service', o.shipping_service, 'priceCents', o.shipping_cents,
+                                  'days', o.shipping_days) AS delivery,
+                CASE WHEN o.fulfillment IS NOT NULL THEN json_build_object('status', o.fulfillment,
+                  'trackingCode', o.tracking_code, 'shippedAt', o.shipped_at, 'deliveredAt', o.delivered_at) END AS fulfillment,
+                json_build_object('name', o.customer_name, 'address', o.shipping) AS recipient,
                 (SELECT json_agg(json_build_object('productName', i.product_name, 'size', i.size,
                           'unitPriceCents', i.unit_price_cents, 'quantity', i.quantity) ORDER BY i.variant_id)
                    FROM order_items i WHERE i.order_id = o.id) AS items,
@@ -112,10 +122,14 @@ pub async fn find(db: &PgPool, id: Uuid, user: Option<&User>) -> Result<Value> {
     .fetch_optional(db)
     .await?;
     let o = row.filter(|o| can_access(o.user_id, user)).ok_or_else(|| AppError::not_found("Pedido"))?;
+    // Só para o dono com conta e para o administrador; nulo para quem tem apenas o link.
+    let sees_recipient = user.is_some_and(|u| o.user_id == Some(u.id) || u.is_admin());
     Ok(json!({
         "id": o.id, "status": o.status, "totalCents": o.total_cents,
         "expiresAt": iso(o.expires_at), "createdAt": iso(o.created_at),
         "customerEmail": mask_email(&o.customer_email), "items": o.items.0, "payment": o.payment.map(|p| p.0),
+        "delivery": o.delivery.0, "fulfillment": o.fulfillment.map(|f| f.0),
+        "recipient": sees_recipient.then_some(o.recipient.0),
     }))
 }
 
@@ -131,6 +145,7 @@ struct VariantRow {
 /// Cria o pedido e reserva o estoque na mesma transação. Devolve o id e se foi criado agora.
 pub async fn create(
     db: &PgPool,
+    freight: &Freight,
     input: &CreateOrder,
     key: Uuid,
     ttl_minutes: f64,
@@ -138,6 +153,16 @@ pub async fn create(
 ) -> Result<(Uuid, bool)> {
     let body = serde_json::to_vec(input).map_err(|e| AppError::Unexpected(e.to_string()))?;
     let hash = hex(&Sha256::digest(&body));
+
+    let quantities: BTreeMap<i32, i32> = input.items.iter().map(|i| (i.variant_id, i.quantity)).collect();
+
+    // Fora da transação, para não segurar locks enquanto a transportadora responde.
+    let repeated: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM orders WHERE idempotency_key = $1").bind(key).fetch_optional(db).await?;
+    let options = match repeated {
+        Some(_) => vec![],
+        None => freight.quote(db, &input.shipping.zip, &quantities).await?,
+    };
 
     let mut tx = db.begin().await?;
     // Serializa requisições simultâneas com a mesma chave.
@@ -158,7 +183,6 @@ pub async fn create(
         return Ok((id, false));
     }
 
-    let quantities: BTreeMap<i32, i32> = input.items.iter().map(|i| (i.variant_id, i.quantity)).collect();
     let variants: Vec<VariantRow> = sqlx::query_as(
         "SELECT v.id, v.size, v.stock, p.name, p.price_cents
          FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -168,22 +192,24 @@ pub async fn create(
     .fetch_all(&mut *tx)
     .await?;
     if variants.len() != quantities.len() {
-        return Err(AppError::Known(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "product_unavailable",
-            "Um dos itens não está mais disponível.".into(),
-        ));
+        return Err(AppError::product_unavailable());
     }
     if let Some(v) = variants.iter().find(|v| v.stock < quantities[&v.id]) {
         let left = if v.stock == 0 { "esgotou".into() } else { format!("tem só {} em estoque", v.stock) };
         return Err(AppError::conflict("out_of_stock", format!("{} ({}) {left}.", v.name, v.size)));
     }
 
-    let total: i32 = variants.iter().map(|v| v.price_cents * quantities[&v.id]).sum();
+    let delivery = options
+        .iter()
+        .find(|o| o.service == input.delivery)
+        .filter(|o| input.expected_shipping_cents.is_none_or(|expected| expected == o.price_cents))
+        .ok_or_else(|| AppError::conflict("shipping_changed", "O frete mudou. Confira o novo valor e tente de novo."))?;
+    let total: i32 = delivery.price_cents + variants.iter().map(|v| v.price_cents * quantities[&v.id]).sum::<i32>();
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO orders (customer_name, customer_email, customer_phone, shipping, total_cents,
-                             idempotency_key, request_hash, expires_at, user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute', $9) RETURNING id",
+                             idempotency_key, request_hash, expires_at, user_id,
+                             shipping_cents, shipping_service, shipping_days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute', $9, $10, $11, $12) RETURNING id",
     )
     .bind(&input.customer.name)
     .bind(&input.customer.email)
@@ -194,6 +220,9 @@ pub async fn create(
     .bind(hash)
     .bind(ttl_minutes)
     .bind(user.map(|u| u.id))
+    .bind(delivery.price_cents)
+    .bind(delivery.service)
+    .bind(delivery.days)
     .fetch_one(&mut *tx)
     .await?;
     for v in &variants {

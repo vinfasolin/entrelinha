@@ -1,17 +1,20 @@
 mod auth;
 mod catalog;
 mod config;
+mod docs;
 mod error;
+mod fulfillment;
 mod gateway;
 mod history;
 mod limit;
 mod migrate;
 mod orders;
 mod payments;
+mod shipping;
 mod validation;
 mod webhook;
 
-use std::{env, fs, net::SocketAddr, path::PathBuf, sync::Arc, time::{Duration, Instant}};
+use std::{collections::BTreeMap, env, fs, net::SocketAddr, path::PathBuf, sync::Arc, time::{Duration, Instant}};
 
 use axum::{
     Json, Router,
@@ -19,14 +22,17 @@ use axum::{
     extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State, rejection::BytesRejection},
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use config::Config;
+use docs::Docs;
 use error::{AppError, Result};
 use gateway::Gateway;
 use limit::{Limiter, client_ip};
+use serde::Deserialize;
 use serde_json::{Value, json};
+use shipping::{AddressLookup, Freight, MelhorEnvio};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tracing::Instrument;
 use uuid::Uuid;
@@ -38,6 +44,11 @@ pub struct AppState {
     config: Arc<Config>,
     writes: Arc<Limiter>,
     logins: Arc<Limiter>,
+    freight: Arc<Freight>,
+    quotes: Arc<Limiter>,
+    addresses: Arc<AddressLookup>,
+    lookups: Arc<Limiter>,
+    docs: Arc<Docs>,
     openapi: Arc<Value>,
 }
 
@@ -64,7 +75,8 @@ async fn create_order(
         .ok_or_else(|| AppError::field("", "Envie um UUID no cabeçalho Idempotency-Key."))?;
     let input = validation::parse_order(&body)?;
     let user = auth::user(&state.db, &headers).await?;
-    let (id, created) = orders::create(&state.db, &input, key, state.config.order_ttl_minutes, user.as_ref()).await?;
+    let ttl = state.config.order_ttl_minutes;
+    let (id, created) = orders::create(&state.db, &state.freight, &input, key, ttl, user.as_ref()).await?;
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
     let location = [(header::LOCATION, format!("/api/v1/orders/{id}"))];
     Ok((status, location, Json(json!({ "data": orders::find(&state.db, id, user.as_ref()).await? }))).into_response())
@@ -134,6 +146,84 @@ async fn all_orders(
 ) -> Result<Json<Value>> {
     auth::require_admin(&state.db, &headers).await?;
     Ok(Json(history::orders(&state.db, query, None).await?))
+}
+
+async fn advance_fulfillment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Json<Value>> {
+    let body = json_body(body)?;
+    let user = auth::require_admin(&state.db, &headers).await?;
+    let id = order_id(&id)?;
+    fulfillment::advance(&state.db, id, &fulfillment::parse(&body)?).await?;
+    Ok(Json(json!({ "data": orders::find(&state.db, id, Some(&user)).await? })))
+}
+
+// Cada consulta de CEP ou frete pode virar uma chamada a um serviço externo: não deixa abusar dele.
+async fn find_address(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(zip): Path<String>,
+) -> Result<Json<Value>> {
+    state.lookups.check(client_ip(&headers, peer.ip(), state.config.trust_proxy_hops))?;
+    let mut errors = validation::Errors::default();
+    let zip = errors.zip(Some(&zip), "zip");
+    errors.finish()?;
+    Ok(Json(json!({ "data": state.addresses.find(&zip).await? })))
+}
+
+#[derive(Deserialize)]
+struct QuoteQuery {
+    zip: Option<String>,
+    items: Option<String>,
+}
+
+/// Itens no formato "variante:quantidade", separados por vírgula.
+fn quote_items(errors: &mut validation::Errors, raw: Option<&str>) -> BTreeMap<i32, i32> {
+    let Some(raw) = raw else {
+        errors.add("items", "Informe os itens.");
+        return BTreeMap::new();
+    };
+    let number = |text: &str, max: usize| {
+        let valid = (1..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
+        if valid { text.parse::<i32>().ok() } else { None }
+    };
+    let items: Option<Vec<_>> = raw
+        .split(',')
+        .map(|item| item.split_once(':').and_then(|(id, quantity)| Some((number(id, 9)?, number(quantity, 2)?))))
+        .collect();
+    match items {
+        Some(items) if items.len() <= 20 => items.into_iter().collect(),
+        _ => {
+            errors.add("items", "Use o formato variante:quantidade.");
+            BTreeMap::new()
+        }
+    }
+}
+
+async fn quote_shipping(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<QuoteQuery>,
+) -> Result<Json<Value>> {
+    state.quotes.check(client_ip(&headers, peer.ip(), state.config.trust_proxy_hops))?;
+    let mut errors = validation::Errors::default();
+    let zip = errors.zip(query.zip.as_deref(), "zip");
+    let items = quote_items(&mut errors, query.items.as_deref());
+    errors.finish()?;
+    Ok(Json(json!({ "data": state.freight.quote(&state.db, &zip, &items).await? })))
+}
+
+async fn docs_page(State(state): State<AppState>) -> Response {
+    state.docs.file("")
+}
+
+async fn docs_file(State(state): State<AppState>, Path(file): Path<String>) -> Response {
+    state.docs.file(&file)
 }
 
 async fn transactions(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Value>> {
@@ -231,9 +321,8 @@ async fn request_log(request: Request, next: Next) -> Response {
 }
 
 /// Mesmos cabeçalhos que o helmet aplica na versão Node.
-async fn security_headers(request: Request, next: Next) -> Response {
-    const HEADERS: [(&str, &str); 12] = [
-        ("content-security-policy", "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"),
+async fn security_headers(State(https): State<bool>, request: Request, next: Next) -> Response {
+    const HEADERS: [(&str, &str); 11] = [
         ("cross-origin-opener-policy", "same-origin"),
         ("cross-origin-resource-policy", "same-origin"),
         ("origin-agent-cluster", "?1"),
@@ -246,7 +335,12 @@ async fn security_headers(request: Request, next: Next) -> Response {
         ("x-permitted-cross-domain-policies", "none"),
         ("x-xss-protection", "0"),
     ];
+    const POLICY: &str = "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline'";
+    const SECURE_POLICY: &str = "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests";
     let mut response = next.run(request).await;
+    // Sem HTTPS, a diretiva extra faria o navegador buscar os arquivos da documentação em um endereço que não existe.
+    let policy = if https { SECURE_POLICY } else { POLICY };
+    response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
     for (name, value) in HEADERS {
         response.headers_mut().insert(HeaderName::from_static(name), HeaderValue::from_static(value));
     }
@@ -264,8 +358,20 @@ async fn main() {
     migrate::run(&db, &resources.join("database/migrations")).await.expect("migrações");
     let openapi = fs::read(resources.join("contract/openapi.json")).expect("contrato OpenAPI");
     let openapi: Value = serde_json::from_slice(&openapi).expect("contrato OpenAPI");
-    let writes = Arc::new(Limiter::new(config.writes_per_minute));
-    let logins = Arc::new(Limiter::new(config.logins_per_minute));
+    let limiter = |max, message| Arc::new(Limiter::new(max, message));
+    let writes = limiter(config.writes_per_minute, "Muitas tentativas. Aguarde um minuto.");
+    let logins = limiter(config.logins_per_minute, "Muitas tentativas. Aguarde um minuto.");
+    let quotes = limiter(config.writes_per_minute, "Muitas cotações. Aguarde um minuto.");
+    let lookups = limiter(config.writes_per_minute, "Muitas consultas. Preencha o endereço ou aguarde um minuto.");
+    let carrier = (!config.melhor_envio_token.is_empty()).then(|| {
+        MelhorEnvio::new(
+            &config.melhor_envio_base_url,
+            &config.melhor_envio_token,
+            &config.melhor_envio_contact,
+            &config.shipping_origin_zip,
+        )
+    });
+    let https = config.cookie_secure;
     let gateway = Gateway::new(&config.gateway_base_url, &config.gateway_token, config.gateway_timeout_ms);
     let port = config.port;
     let state = AppState {
@@ -274,6 +380,11 @@ async fn main() {
         config: Arc::new(config),
         writes,
         logins,
+        freight: Arc::new(Freight::new(carrier)),
+        quotes,
+        addresses: Arc::default(),
+        lookups,
+        docs: Arc::new(Docs::load(&resources.join("swagger-ui"))),
         openapi: Arc::new(openapi),
     };
 
@@ -282,11 +393,17 @@ async fn main() {
         .route("/products", get(catalog::list))
         .route("/products/{slug}", get(catalog::show))
         .route("/openapi.json", get(async |State(state): State<AppState>| Json((*state.openapi).clone())))
+        .route("/docs", get(async || Redirect::permanent("/api/v1/docs/")))
+        .route("/docs/", get(docs_page))
+        .route("/docs/{file}", get(docs_file))
+        .route("/shipping/address/{zip}", get(find_address))
+        .route("/shipping/quote", get(quote_shipping))
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
         .route("/admin/orders", get(all_orders))
+        .route("/admin/orders/{id}/fulfillment", post(advance_fulfillment))
         .route("/orders", get(my_orders).post(create_order))
         .route("/orders/{id}", get(show_order))
         .route("/orders/{id}/payments", get(transactions).post(start_payment))
@@ -300,7 +417,7 @@ async fn main() {
         .route("/health", get(health))
         .fallback(async || AppError::route_not_found())
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(https, security_headers))
         .layer(middleware::from_fn(request_log))
         .with_state(state);
 

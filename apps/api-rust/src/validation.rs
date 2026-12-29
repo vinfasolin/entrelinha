@@ -4,12 +4,20 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::error::{AppError, FieldError, Result};
+use crate::{
+    error::{AppError, FieldError, Result},
+    shipping::state_of,
+};
 
+/// A ordem dos campos importa: o resumo que compara pedidos repetidos precisa ser igual ao da API em Node.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CreateOrder {
     pub customer: Customer,
     pub shipping: Shipping,
+    pub delivery: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_shipping_cents: Option<i32>,
     pub items: Vec<Item>,
 }
 #[derive(Serialize)]
@@ -24,6 +32,7 @@ pub struct Shipping {
     pub street: String,
     pub number: String,
     pub complement: String,
+    pub district: String,
     pub city: String,
     pub state: String,
 }
@@ -91,6 +100,16 @@ impl Errors {
         value.to_owned()
     }
 
+    pub fn zip(&mut self, raw: Option<&str>, path: &str) -> String {
+        let zip: String = raw.unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
+        if zip.len() != 8 {
+            self.add(path, "O CEP tem 8 dígitos.");
+        } else if state_of(&zip).is_none() {
+            self.add(path, "Este CEP não existe.");
+        }
+        zip
+    }
+
     fn digits(&mut self, body: &Value, group: &str, key: &str, lengths: &[usize], message: &str) -> String {
         let digits: String =
             body[group][key].as_str().unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
@@ -112,22 +131,41 @@ pub fn parse_order(body: &Value) -> Result<CreateOrder> {
     let email = e.email(&body["customer"]["email"], "customer.email");
     let phone = e.digits(body, "customer", "phone", &[10, 11], "Informe o telefone com DDD.");
 
-    let zip = e.digits(body, "shipping", "zip", &[8], "O CEP tem 8 dígitos.");
+    let zip = e.zip(body["shipping"]["zip"].as_str(), "shipping.zip");
     let street = e.text(body, "shipping", "street", 160, "Informe a rua.");
     let number = e.text(body, "shipping", "number", 20, "Informe o número.");
     let complement = body["shipping"]["complement"].as_str().unwrap_or_default().trim().to_owned();
     if complement.chars().count() > 80 {
         e.add("shipping.complement", "Too big: expected string to have <=80 characters");
     }
+    let district = e.text(body, "shipping", "district", 80, "Informe o bairro.");
     let city = e.text(body, "shipping", "city", 80, "Informe a cidade.");
     let state = body["shipping"]["state"].as_str().map(|s| s.trim().to_uppercase());
     if state.is_none() {
         e.add("shipping.state", "Informe a UF.");
     }
     let state = state.unwrap_or_default();
-    if !state.is_empty() && !STATES.contains(&state.as_str()) {
+    let complete = ["zip", "street", "number", "district", "city", "state"].iter().all(|k| body["shipping"][k].is_string());
+    if body["shipping"]["state"].is_string() && !STATES.contains(&state.as_str()) {
         e.add("shipping.state", "UF inválida.");
     }
+    // Só faz sentido comparar quando todos os campos do endereço vieram.
+    if complete && state_of(&zip) != Some(state.as_str()) {
+        e.add("shipping.state", "A UF não corresponde ao CEP.");
+    }
+
+    let delivery = body.get("delivery").map_or(Some("economy"), Value::as_str).unwrap_or_default().to_owned();
+    if !["economy", "express"].contains(&delivery.as_str()) {
+        e.add("delivery", "Invalid option: expected one of \"economy\"|\"express\"");
+    }
+    // Valor mostrado a quem compra. Se não for mais este, o pedido é recusado em vez de cobrar outro.
+    let expected_shipping_cents = body.get("expectedShippingCents").and_then(|value| {
+        let cents = value.as_i64().and_then(|v| i32::try_from(v).ok()).filter(|v| *v >= 0);
+        if cents.is_none() {
+            e.add("expectedShippingCents", "Valor de frete inválido.");
+        }
+        cents
+    });
 
     let raw = body["items"].as_array().map(Vec::as_slice).unwrap_or_default();
     let mut items = Vec::with_capacity(raw.len());
@@ -155,7 +193,9 @@ pub fn parse_order(body: &Value) -> Result<CreateOrder> {
     e.finish()?;
     Ok(CreateOrder {
         customer: Customer { name, email, phone },
-        shipping: Shipping { zip, street, number, complement, city, state },
+        shipping: Shipping { zip, street, number, complement, district, city, state },
+        delivery,
+        expected_shipping_cents,
         items,
     })
 }

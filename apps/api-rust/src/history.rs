@@ -10,6 +10,7 @@ use crate::{error::Result, orders::iso, validation::Errors};
 #[serde(rename_all = "camelCase")]
 pub struct Query {
     status: Option<String>,
+    fulfillment: Option<String>,
     page: Option<String>,
     page_size: Option<String>,
 }
@@ -31,6 +32,7 @@ fn number(errors: &mut Errors, raw: Option<&str>, path: &str, default: i64, max:
 struct Row {
     id: Uuid,
     status: String,
+    fulfillment: Option<String>,
     total_cents: i32,
     created_at: DateTime<Utc>,
     customer_name: String,
@@ -46,34 +48,43 @@ pub async fn orders(db: &PgPool, query: Query, user_id: Option<Uuid>) -> Result<
     {
         errors.add("status", "Invalid option: expected one of \"awaiting_payment\"|\"paid\"|\"cancelled\"|\"expired\"");
     }
+    if let Some(fulfillment) = &query.fulfillment
+        && !["preparing", "shipped", "delivered"].contains(&fulfillment.as_str())
+    {
+        errors.add("fulfillment", "Invalid option: expected one of \"preparing\"|\"shipped\"|\"delivered\"");
+    }
     let page = number(&mut errors, query.page.as_deref(), "page", 1, 100_000);
     let page_size = number(&mut errors, query.page_size.as_deref(), "pageSize", 10, 50);
     errors.finish()?;
 
     let list = sqlx::query_as::<_, Row>(
-        "SELECT o.id, o.status, o.total_cents, o.created_at, o.customer_name,
+        "SELECT o.id, o.status, o.fulfillment, o.total_cents, o.created_at, o.customer_name,
                 (SELECT sum(i.quantity)::int FROM order_items i WHERE i.order_id = o.id) AS item_count,
                 (SELECT i.product_name FROM order_items i WHERE i.order_id = o.id ORDER BY i.variant_id LIMIT 1) AS first_item
          FROM orders o WHERE ($1::text IS NULL OR o.status = $1) AND ($2::uuid IS NULL OR o.user_id = $2)
-         ORDER BY o.created_at DESC, o.id LIMIT $3 OFFSET $4",
+           AND ($3::text IS NULL OR o.fulfillment = $3)
+         ORDER BY o.created_at DESC, o.id LIMIT $4 OFFSET $5",
     )
     .bind(&query.status)
     .bind(user_id)
+    .bind(&query.fulfillment)
     .bind(page_size)
     .bind((page - 1) * page_size)
     .fetch_all(db);
     let count = sqlx::query_scalar::<_, i64>(
-        "SELECT count(*) FROM orders o WHERE ($1::text IS NULL OR o.status = $1) AND ($2::uuid IS NULL OR o.user_id = $2)",
+        "SELECT count(*) FROM orders o WHERE ($1::text IS NULL OR o.status = $1) AND ($2::uuid IS NULL OR o.user_id = $2)
+           AND ($3::text IS NULL OR o.fulfillment = $3)",
     )
     .bind(&query.status)
     .bind(user_id)
+    .bind(&query.fulfillment)
     .fetch_one(db);
     let (list, total) = tokio::try_join!(list, count)?;
     let data: Vec<Value> = list
         .into_iter()
         .map(|o| {
             json!({
-                "id": o.id, "status": o.status, "totalCents": o.total_cents, "createdAt": iso(o.created_at),
+                "id": o.id, "status": o.status, "fulfillment": o.fulfillment, "totalCents": o.total_cents, "createdAt": iso(o.created_at),
                 "customerName": o.customer_name, "itemCount": o.item_count, "firstItem": o.first_item,
             })
         })

@@ -14,12 +14,13 @@ const WINDOW: Duration = Duration::from_secs(60);
 /// Janela fixa de um minuto por IP.
 pub struct Limiter {
     max: u32,
+    message: &'static str,
     hits: Mutex<HashMap<IpAddr, (Instant, u32)>>,
 }
 
 impl Limiter {
-    pub fn new(max: u32) -> Self {
-        Self { max, hits: Mutex::default() }
+    pub fn new(max: u32, message: &'static str) -> Self {
+        Self { max, message, hits: Mutex::default() }
     }
 
     pub fn check(&self, ip: IpAddr) -> Result<()> {
@@ -37,7 +38,7 @@ impl Limiter {
             return Err(AppError::Known(
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limited",
-                "Muitas tentativas. Aguarde um minuto.".into(),
+                self.message.into(),
             ));
         }
         Ok(())
@@ -61,7 +62,7 @@ mod tests {
 
     #[test]
     fn blocks_after_the_limit() {
-        let limiter = Limiter::new(2);
+        let limiter = Limiter::new(2, "");
         let ip = "10.0.0.1".parse().unwrap();
         assert!(limiter.check(ip).is_ok() && limiter.check(ip).is_ok() && limiter.check(ip).is_err());
         assert!(limiter.check("10.0.0.2".parse().unwrap()).is_ok());

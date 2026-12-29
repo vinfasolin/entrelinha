@@ -29,6 +29,13 @@ impl AppError {
     pub fn not_found(what: &str) -> Self {
         Self::Known(StatusCode::NOT_FOUND, "not_found", format!("{what} não encontrado."))
     }
+    pub fn product_unavailable() -> Self {
+        Self::Known(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "product_unavailable",
+            "Um dos itens não está mais disponível.".into(),
+        )
+    }
     pub fn route_not_found() -> Self {
         Self::Known(StatusCode::NOT_FOUND, "route_not_found", "Rota não encontrada.".into())
     }

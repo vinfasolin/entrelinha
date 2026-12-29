@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, money, type Order } from './api';
+import { useAccount } from './account';
+import { formatZip } from './format';
 import { describeOrder } from './order-status';
+import { ShippingPanel } from './ShippingPanel';
 import { Transactions } from './Transactions';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
@@ -12,6 +15,7 @@ export function OrderPage() {
 
 function OrderDetail({ id }: { id: string }) {
   useTitle('Seu pedido');
+  const { user } = useAccount();
   const { data: config } = useLoad(api.config, 'config');
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState<ApiError>();
@@ -32,6 +36,14 @@ function OrderDetail({ id }: { id: string }) {
     const timer = setInterval(refresh, 4000);
     return () => clearInterval(timer);
   }, [open, busy, refresh]);
+
+  // No celular, os botões ficam bem abaixo do título: ao mudar a situação, volta para onde ela é dita.
+  const title = order && describeOrder(order).title;
+  const lastTitle = useRef(title);
+  useEffect(() => {
+    if (lastTitle.current && lastTitle.current !== title) window.scrollTo(0, 0);
+    lastTitle.current = title;
+  }, [title]);
 
   async function run(action: () => Promise<Order>) {
     setBusy(true);
@@ -72,6 +84,8 @@ function OrderDetail({ id }: { id: string }) {
           <h1>{status.title}</h1>
           <p>{status.text}</p>
         </div>
+        {order.fulfillment?.trackingCode && <p>Código de rastreio: <strong className="code">{order.fulfillment.trackingCode}</strong></p>}
+        {user?.role === 'admin' && <ShippingPanel key={order.fulfillment?.status} order={order} onChange={setOrder} />}
         {pending && order.payment?.pixCode && (
           <div className="pix">
             <label htmlFor="pix">Pix copia e cola</label>
@@ -86,7 +100,7 @@ function OrderDetail({ id }: { id: string }) {
         <div className="actions">
           {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id))}>{busy ? 'Gerando o Pix…' : 'Gerar novo Pix'}</button>}
           {open && !cancelling && <button className="button secondary" disabled={busy} onClick={() => setCancelling(true)}>Cancelar pedido</button>}
-          {!open && <Link className="button" to="/">Voltar à loja</Link>}
+          {!open && <Link className="button secondary" to="/">Voltar à loja</Link>}
         </div>
         {open && cancelling && (
           <div className="notice error" role="group" aria-label="Confirmar cancelamento">
@@ -119,7 +133,12 @@ function OrderDetail({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        <dl className="totals"><div className="total"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div></dl>
+        <dl className="totals">
+          <div><dt>Entrega{order.delivery.service && ` ${order.delivery.service === 'express' ? 'expressa' : 'econômica'}`}</dt><dd>{order.delivery.priceCents ? money(order.delivery.priceCents) : 'Grátis'}</dd></div>
+          <div className="total"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div>
+        </dl>
+        {!!order.delivery.days && <p className="hint">Prazo: até {order.delivery.days} {order.delivery.days === 1 ? 'dia útil' : 'dias úteis'} após o pagamento.</p>}
+        {order.recipient && <Recipient {...order.recipient} />}
       </section>
     </div>
   );
@@ -127,12 +146,28 @@ function OrderDetail({ id }: { id: string }) {
 
 function Progress({ order }: { order: Order }) {
   if (order.status === 'cancelled' || order.status === 'expired') return null;
-  const current = order.status === 'paid' ? 3 : order.payment?.status === 'pending' ? 2 : 1;
+  // Até pagar, mostra o caminho do pagamento; depois, o da entrega.
+  const paid = order.status === 'paid';
+  const steps = paid ? ['Pago', 'Enviado', 'Entregue'] : ['Reservado', 'Pix gerado', 'Pago'];
+  const current = paid
+    ? { preparing: 1, shipped: 2, delivered: 3 }[order.fulfillment?.status ?? 'preparing']
+    : order.payment?.status === 'pending' ? 2 : 1;
   return (
     <ol className="progress" aria-label="Andamento do pedido">
-      {['Reservado', 'Pix gerado', 'Pago'].map((label, i) => (
+      {steps.map((label, i) => (
         <li key={label} className={i < current ? 'done' : ''} aria-current={i === current - 1 ? 'step' : undefined}>{label}</li>
       ))}
     </ol>
+  );
+}
+
+function Recipient({ name, address: a }: NonNullable<Order['recipient']>) {
+  return (
+    <address className="recipient">
+      <strong>Entregar para {name}</strong>
+      <span>{a.street}, {a.number}{a.complement && `, ${a.complement}`}</span>
+      {a.district && <span>{a.district}</span>}
+      <span>{a.city}, {a.state}, CEP {formatZip(a.zip)}</span>
+    </address>
   );
 }

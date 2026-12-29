@@ -4,6 +4,7 @@ import type { Db } from '../../db/pool.js';
 import { AppError } from '../../http/errors.js';
 import type { AuthService } from '../auth/auth-service.js';
 import type { PaymentService } from '../payments/payment-service.js';
+import { advanceFulfillment, fulfillmentSchema } from './fulfillment.js';
 import { historyQuery, listOrders, listTransactions } from './order-history.js';
 import { createOrderSchema, idempotencyKey, uuidParam } from './order-schema.js';
 import type { OrderService } from './order-service.js';
@@ -27,6 +28,13 @@ export function orderRoutes({ db, auth, orders, payments, simulationEnabled }: D
   router.get('/admin/orders', async (req, res) => {
     await auth.requireAdmin(req);
     res.json(await listOrders(db, historyQuery.parse(req.query), null));
+  });
+
+  router.post('/admin/orders/:id/fulfillment', async (req, res) => {
+    const user = await auth.requireAdmin(req);
+    const { id } = uuidParam.parse(req.params);
+    await advanceFulfillment(db, id, fulfillmentSchema.parse(req.body));
+    res.json({ data: await orders.get(id, user) });
   });
 
   router.post('/orders', async (req, res) => {

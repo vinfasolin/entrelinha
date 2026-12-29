@@ -1,39 +1,37 @@
-import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/bodoni-moda/opsz.css';
 import '@fontsource-variable/figtree';
-import '@fontsource-variable/newsreader/wght-italic.css';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
-import { AccountProvider, useAccount } from './account';
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router';
+import { AccountProvider } from './account';
+import { BagDialog } from './Bag';
 import { CartProvider, useCart } from './cart';
 import { Home, ProductPage } from './Catalog';
 import { Checkout } from './Checkout';
+import { Header } from './Header';
 import { History } from './History';
 import { OrderPage } from './OrderPage';
 import { SignIn } from './SignIn';
 import './styles.css';
 
 function App() {
-  const { items } = useCart();
-  const { user } = useAccount();
-  const count = items.reduce((n, i) => n + i.quantity, 0);
-  const { pathname } = useLocation();
+  const { setOpen } = useCart();
+  const { pathname, hash, key } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (!hash) window.scrollTo(0, 0);
+    setOpen(false);
   }, [pathname]);
+  // Os links do menu apontam para um trecho da vitrine, até quando ela já está aberta.
+  useEffect(() => {
+    if (!hash) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView();
+    if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
+  }, [key]);
   return (
     <>
       <a className="skip" href="#conteudo">Pular para o conteúdo</a>
-      <header>
-        <div className="wrap">
-          <Link to="/" className="brand">Entrelinha<span aria-hidden="true">*</span></Link>
-          <nav aria-label="Conta e sacola">
-            {user === null && <NavLink to="/entrar">Entrar</NavLink>}
-            {user && <NavLink to="/pedidos">Pedidos</NavLink>}
-            <NavLink to="/sacola" className="bag" aria-label={`Sacola, ${count} ${count === 1 ? 'item' : 'itens'}`}>Sacola <b key={count}>{count}</b></NavLink>
-          </nav>
-        </div>
-      </header>
+      <Header />
       <main id="conteudo" tabIndex={-1}>
         <Routes>
           <Route index element={<Home />} />
@@ -46,7 +44,8 @@ function App() {
           <Route path="*" element={<div className="wrap page notice"><h1>Página não encontrada</h1><p><Link className="button" to="/">Voltar à loja</Link></p></div>} />
         </Routes>
       </main>
-      <footer><div className="wrap"><p className="brand">Entrelinha<span aria-hidden="true">*</span></p><p><span aria-hidden="true">* </span>Loja fictícia, criada para um desafio técnico. Pagamentos em ambiente de testes.</p></div></footer>
+      <BagDialog />
+      <footer><div className="wrap"><p className="brand">Entrelinha<span aria-hidden="true">*</span></p><p><span aria-hidden="true">* </span>Loja fictícia, criada para um desafio técnico. Pagamentos em ambiente de testes. <a href="/api/v1/docs/">Documentação da API</a></p></div></footer>
     </>
   );
 }

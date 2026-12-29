@@ -8,6 +8,7 @@ import { AccountProvider } from './account';
 import { CartProvider } from './cart';
 import { Home } from './Catalog';
 import { Checkout } from './Checkout';
+import { Header } from './Header';
 import { History } from './History';
 import { OrderPage } from './OrderPage';
 import { safePath, SignIn } from './SignIn';
@@ -19,11 +20,15 @@ let calls: { route: string; body: any; key: string | null }[];
 const order = (status: string, payment: string | null) => ({
   id: 'p1', status, totalCents: 8990, createdAt: '2026-12-28T12:00:00.000Z', expiresAt: '2026-12-28T12:15:00.000Z',
   customerEmail: 'c•••@example.com', items: [{ productName: 'Camiseta', size: 'M', unitPriceCents: 8990, quantity: 1 }],
+  delivery: { service: 'economy', priceCents: 1290, days: 4 }, fulfillment: null, recipient: null,
   payment: payment && { id: 't1', provider: 'sandbox-local', amountCents: 8990, pixCode: 'PIX-DE-TESTE', status: payment },
+});
+const shipped = (status: string, trackingCode: string | null = null) => ({
+  ...order('paid', 'approved'), fulfillment: { status, trackingCode, shippedAt: null, deliveredAt: null },
 });
 const product = {
   slug: 'camiseta', name: 'Camiseta', category: 'vestuario', description: '', composition: '', care: '',
-  priceCents: 8990, illustration: 'tee', color: '#d6404b', variants: [{ id: 1, size: 'M', stock: 3 }],
+  priceCents: 8990, photos: [{ url: '/fotos/a.webp', thumbUrl: '/fotos/a-720.webp', alt: 'Camiseta rosa' }], variants: [{ id: 1, size: 'M', stock: 3 }],
 };
 
 beforeEach(() => {
@@ -32,6 +37,15 @@ beforeEach(() => {
   replies = {
     'GET /auth/me': { body: { data: null } },
     'GET /config': { body: { data: { gateway: 'sandbox-local', simulationEnabled: true } } },
+    'GET /shipping/address/01310100': {
+      body: { data: { zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' } },
+    },
+    'GET /shipping/quote?zip=01310100&items=1%3A1': {
+      body: { data: [
+        { service: 'economy', name: 'Econômica', priceCents: 1290, days: 4, source: 'melhor-envio' },
+        { service: 'express', name: 'Expressa', priceCents: 1990, days: 1, source: 'melhor-envio' },
+      ] },
+    },
     'GET /orders/p1/payments': { body: { data: [] } },
   };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -48,10 +62,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (path: string) =>
+const show = (path: string, { header = false } = {}) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <AccountProvider><CartProvider>
+        {header && <Header />}
         <main>
           <Routes>
             <Route index element={<Home />} />
@@ -72,17 +87,15 @@ async function expectAccessible() {
 }
 const fillBag = () =>
   localStorage.setItem('entrelinha:sacola', JSON.stringify([
-    { variantId: 1, slug: 'camiseta', name: 'Camiseta', size: 'M', priceCents: 8990, quantity: 1, stock: 3, illustration: 'tee', color: '#d6404b' },
+    { variantId: 1, slug: 'camiseta', name: 'Camiseta', size: 'M', priceCents: 8990, quantity: 1, stock: 3, photo: '/fotos/a-720.webp' },
   ]));
+/** Rua, bairro, cidade e UF chegam pelo CEP. */
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  const data: Record<string, string> = {
-    'Nome completo': 'Clarice Teste', 'E-mail': 'clarice@example.com', 'Telefone com DDD': '11912345678', CEP: '01310100',
-    Rua: 'Av. Paulista', Número: '1000', Cidade: 'São Paulo', UF: 'SP',
+  const data = {
+    'Nome completo': 'Clarice Teste', 'E-mail': 'clarice@example.com', 'Telefone com DDD': '11912345678', CEP: '01310100', Número: '1000',
   };
-  for (const [label, value] of Object.entries(data)) {
-    if (label === 'UF') await user.selectOptions(screen.getByLabelText(label), value);
-    else await user.type(screen.getByLabelText(label), value);
-  }
+  for (const [label, value] of Object.entries(data)) await user.type(screen.getByLabelText(label), value);
+  await screen.findByLabelText(/Econômica/);
 }
 
 describe('catálogo', () => {
@@ -95,9 +108,56 @@ describe('catálogo', () => {
     expect(await screen.findByRole('heading', { name: 'Camiseta' })).toBeTruthy();
     await expectAccessible();
   });
+
+  it('busca na API e avisa quando não encontra', async () => {
+    replies['GET /products'] = { body: { data: [product] } };
+    replies['GET /products?q=chap%C3%A9u'] = { body: { data: [] } };
+    show('/');
+    await userEvent.type(screen.getByLabelText('Buscar peças'), 'chapéu');
+    expect(await screen.findByText('Nenhuma peça encontrada.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver todas as peças' }));
+    expect(await screen.findByRole('heading', { name: 'Camiseta' })).toBeTruthy();
+    expect((screen.getByLabelText('Buscar peças') as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('checkout', () => {
+  it('preenche o endereço pelo CEP e soma o frete escolhido', async () => {
+    fillBag();
+    show('/sacola');
+    await fillForm(userEvent.setup());
+    expect((screen.getByLabelText('Rua') as HTMLInputElement).value).toBe('Avenida Paulista');
+    expect((screen.getByLabelText('UF') as HTMLSelectElement).value).toBe('SP');
+    expect(screen.getByRole('button', { name: /Pagar R\$\s102,80/ })).toBeTruthy();
+    await userEvent.click(screen.getByLabelText(/Expressa/));
+    expect(screen.getByRole('button', { name: /Pagar R\$\s109,80/ })).toBeTruthy();
+    await expectAccessible();
+  });
+
+  it('atualiza o valor quando o frete muda ao pagar', async () => {
+    fillBag();
+    replies['POST /orders'] = { status: 409, body: { error: { code: 'shipping_changed', message: 'O frete mudou.' } } };
+    show('/sacola');
+    await fillForm(userEvent.setup());
+    replies['GET /shipping/quote?zip=01310100&items=1%3A1'] = {
+      body: { data: [{ service: 'economy', name: 'Econômica', priceCents: 1590, days: 4, source: 'estimate' }] },
+    };
+    await userEvent.click(screen.getByRole('button', { name: /^Pagar/ }));
+    expect(await screen.findByRole('button', { name: /Pagar R\$\s105,80/ })).toBeTruthy();
+    expect(screen.getByText('O frete mudou.')).toBeTruthy();
+    expect(screen.getByText('Valores estimados.')).toBeTruthy();
+  });
+
+  it('deixa preencher à mão quando a busca do CEP falha', async () => {
+    fillBag();
+    replies['GET /shipping/address/01310100'] = { status: 502, body: { error: { message: 'Preencha os campos.' } } };
+    show('/sacola');
+    await userEvent.type(screen.getByLabelText('CEP'), '01310100');
+    expect(await screen.findByText('Preencha os campos.')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Rua'), 'Avenida Paulista');
+    expect((screen.getByLabelText('Rua') as HTMLInputElement).value).toBe('Avenida Paulista');
+  });
+
   it('aponta os campos vazios, foca o primeiro e não envia', async () => {
     fillBag();
     show('/sacola');
@@ -168,6 +228,64 @@ describe('conta', () => {
     await expectAccessible();
   });
 
+  it('cadastra, aponta o campo com erro e mantém o que foi digitado', async () => {
+    let attempts = 0;
+    replies['POST /auth/register'] = () =>
+      attempts++
+        ? { status: 201, body: { data: { name: 'Clarice', email: 'clarice@example.com', role: 'customer' } } }
+        : { status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'password', message: 'Falta na senha: 10 caracteres.' }] } } };
+    replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
+    const user = userEvent.setup();
+    show('/entrar');
+    await user.type(await screen.findByLabelText('E-mail'), 'clarice@example.com');
+    await user.click(screen.getByRole('button', { name: 'Criar uma conta' }));
+    expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('clarice@example.com');
+    await user.type(screen.getByLabelText('Nome completo'), 'Clarice');
+    await user.type(screen.getByLabelText('Senha'), 'curta');
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    const password = screen.getByLabelText('Senha');
+    await waitFor(() => expect(document.activeElement).toBe(password));
+    expect(password.getAttribute('aria-invalid')).toBe('true');
+    expect((screen.getByLabelText('Nome completo') as HTMLInputElement).value).toBe('Clarice');
+    await expectAccessible();
+    const met = () => document.querySelectorAll('.rules .met').length;
+    expect(met()).toBe(1);
+    await user.type(password, ' e L0nga!');
+    expect(met()).toBe(5);
+    await user.click(screen.getByRole('button', { name: 'Mostrar senha' }));
+    expect(password.getAttribute('type')).toBe('text');
+    await user.type(password, '{Enter}');
+    expect(await screen.findByText('Nenhum pedido ainda.')).toBeTruthy();
+    expect(calls.findLast((c) => c.route === 'POST /auth/register')!.body).toEqual({
+      name: 'Clarice', email: 'clarice@example.com', password: 'curta e L0nga!',
+    });
+  });
+
+  it('volta ao login quando a sessão vence', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'C', email: 'c@example.com', role: 'customer' } } };
+    replies['GET /orders?page=1'] = { status: 401, body: { error: { code: 'unauthenticated', message: 'Entre na sua conta para continuar.' } } };
+    show('/pedidos');
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('avisa quando não consegue sair, sem fingir que saiu', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'Clarice', email: 'c@example.com', role: 'customer' } } };
+    replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
+    replies['POST /auth/logout'] = { status: 500, body: { error: { message: 'Erro.' } } };
+    show('/pedidos', { header: true });
+    await userEvent.click(await screen.findByRole('button', { name: /^Minha conta/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sair' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível sair. Tente de novo.');
+    expect(screen.getByRole('heading', { name: 'Meus pedidos' })).toBeTruthy();
+  });
+
+  it('a loja continua funcionando se a verificação da conta falhar', async () => {
+    replies['GET /auth/me'] = { status: 500, body: { error: { message: 'Erro.' } } };
+    fillBag();
+    show('/sacola');
+    expect(await screen.findByText(/Comprando sem conta/)).toBeTruthy();
+  });
+
   it('barra quem não é administrador', async () => {
     replies['GET /auth/me'] = { body: { data: { name: 'C', email: 'c@example.com', role: 'customer' } } };
     show('/admin');
@@ -178,5 +296,34 @@ describe('conta', () => {
   it('só volta para caminhos da própria loja', () => {
     expect(safePath('/sacola')).toBe('/sacola');
     for (const path of ['https://mal.example', '//mal.example', '/\\mal.example', null]) expect(safePath(path)).toBe('/pedidos');
+  });
+});
+
+describe('envio', () => {
+  it('administrador informa o rastreio e vê o erro do campo', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'Machado', email: 'm@example.com', role: 'admin' } } };
+    replies['GET /orders/p1'] = { body: { data: shipped('preparing') } };
+    replies['POST /admin/orders/p1/fulfillment'] = {
+      status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'trackingCode', message: 'Código inválido.' }] } },
+    };
+    show('/pedido/p1');
+    const field = await screen.findByLabelText('Código de rastreio (opcional)');
+    await userEvent.type(field, 'AA1');
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar como enviado' }));
+    expect(await screen.findByText('Código inválido.')).toBeTruthy();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    replies['POST /admin/orders/p1/fulfillment'] = { body: { data: shipped('shipped', 'AA123') } };
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar como enviado' }));
+    expect(await screen.findByRole('heading', { name: 'Pedido a caminho' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Marcar como entregue' })).toBeTruthy();
+    await expectAccessible();
+  });
+
+  it('cliente acompanha, mas não vê as ações de envio', async () => {
+    replies['GET /orders/p1'] = { body: { data: shipped('shipped', 'AA123') } };
+    show('/pedido/p1');
+    expect(await screen.findByText('AA123')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Marcar como/ })).toBeNull();
   });
 });

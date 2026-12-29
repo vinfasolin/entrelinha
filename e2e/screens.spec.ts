@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buy, addFirstPiece, checkScreen, restock, setGateway, signUp } from './helpers';
+import { buy, addFirstPiece, checkScreen, fillCheckout, restock, setGateway, signUp, sql } from './helpers';
 
 const WIDTHS = [320, 390, 768, 1024, 1440];
 
@@ -8,7 +8,11 @@ async function review(page: Page, name: string) {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     await checkScreen(page);
-    await page.screenshot({ path: `test-results/telas/${name}-${width}.png`, fullPage: true });
+    // O cabeçalho acompanha a rolagem e apareceria no meio da imagem.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    const path = `test-results/telas/${name}-${width}.png`;
+    await page.screenshot({ path, fullPage: true });
+    await test.info().attach(`${name} em ${width} px`, { path, contentType: 'image/png' });
   }
 }
 
@@ -27,13 +31,28 @@ test('início', async ({ page }) => {
 });
 test('peça', async ({ page }) => {
   await addFirstPiece(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('main').getByLabel('CEP').fill('01310100');
+  await expect(page.getByRole('radio', { name: /Econômica/ })).toBeChecked();
   await review(page, 'peca');
+});
+test('sacola em janela', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.getByRole('dialog').getByLabel('CEP').fill('01310100');
+  await expect(page.getByRole('dialog').getByRole('radio', { name: /Econômica/ })).toBeChecked();
+  await review(page, 'janela');
 });
 test('sacola com erros', async ({ page }) => {
   await addFirstPiece(page);
   await page.goto('/sacola');
   await page.getByRole('button', { name: /^Pagar/ }).click();
   await review(page, 'sacola');
+});
+test('sacola preenchida', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await fillCheckout(page);
+  await review(page, 'frete');
 });
 test('sacola vazia e página inexistente', async ({ page }) => {
   await page.goto('/sacola');
@@ -52,9 +71,20 @@ test('pedido pendente e pago', async ({ page }) => {
 test('conta e histórico', async ({ page }) => {
   await page.goto('/entrar');
   await review(page, 'entrar');
+  await page.getByRole('button', { name: 'Criar uma conta' }).click();
+  await page.getByLabel('Senha').fill('Senha curta');
+  await review(page, 'cadastro');
   await signUp(page);
   await buy(page);
   await page.goto('/pedidos');
   await expect(page.locator('.orders li')).toHaveCount(1);
   await review(page, 'historico');
+});
+test('envio', async ({ page }) => {
+  const { email } = await signUp(page);
+  sql(`UPDATE users SET role = 'admin' WHERE email = '${email}'`);
+  await buy(page);
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByRole('heading', { name: 'Envio' })).toBeVisible();
+  await review(page, 'envio');
 });

@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 30_000,
   retries: 0,
   forbidOnly: !!process.env.CI,
-  reporter: [['list']],
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.E2E_URL ?? 'http://localhost:8088',
     actionTimeout: 8_000,

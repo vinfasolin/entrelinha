@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import type { Env } from './config/env.js';
 import type { Db } from './db/pool.js';
 import { errorHandler, routeNotFound } from './http/errors.js';
@@ -15,6 +16,10 @@ import { orderRoutes } from './modules/orders/order-routes.js';
 import { OrderService } from './modules/orders/order-service.js';
 import type { PaymentGateway } from './modules/payments/gateway.js';
 import { PaymentService } from './modules/payments/payment-service.js';
+import { AddressLookup } from './modules/shipping/address-lookup.js';
+import { Freight } from './modules/shipping/freight.js';
+import type { MelhorEnvio } from './modules/shipping/melhor-envio.js';
+import { shippingRoutes } from './modules/shipping/shipping-routes.js';
 import { webhookRoutes } from './modules/webhooks/webhook-routes.js';
 
 interface Dependencies {
@@ -25,21 +30,29 @@ interface Dependencies {
     Env,
     'ORDER_TTL_MINUTES' | 'ENABLE_PAYMENT_SIMULATION' | 'TRUST_PROXY_HOPS' | 'WEBHOOK_SECRET' | 'COOKIE_SECURE'
   >;
+  /** Substituído nos testes, que não acessam a internet. */
+  addresses?: AddressLookup;
+  /** Sem transportadora, o frete é estimado. */
+  carrier?: MelhorEnvio;
   writesPerMinute?: number;
   loginsPerMinute?: number;
 }
 
-export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsPerMinute = 10 }: Dependencies): {
+export function createApp({
+  db, gateway, log, env, addresses = new AddressLookup(log), carrier, writesPerMinute = 40, loginsPerMinute = 10,
+}: Dependencies): {
   app: Express;
   payments: PaymentService;
 } {
   const auth = new AuthService(db);
-  const orders = new OrderService(db, env.ORDER_TTL_MINUTES);
+  const freight = new Freight(db, log, carrier);
+  const orders = new OrderService(db, env.ORDER_TTL_MINUTES, freight);
   const payments = new PaymentService(db, gateway, log);
 
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
-  app.use(pinoHttp({
+  app.use(
+    pinoHttp({
       logger: log,
       // O mesmo id vai para o log e para o cliente, o que permite rastrear um erro relatado.
       genReqId: (_req, res) => {
@@ -47,8 +60,10 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
         res.setHeader('X-Request-Id', id);
         return id;
       },
-    }));
-  app.use(helmet());
+    }),
+  );
+  // Sem HTTPS, a diretiva faria o navegador buscar os arquivos da documentação em um endereço que não existe.
+  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: env.COOKIE_SECURE ? [] : null } } }));
   // Antes do JSON, porque a assinatura é calculada sobre o corpo bruto.
   app.use('/api/v1', webhookRoutes(payments, env.WEBHOOK_SECRET));
   app.use(express.json({ limit: '32kb' }));
@@ -70,10 +85,12 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
     }),
   );
   api.get('/openapi.json', (_req, res) => void res.json(openapi));
+  api.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: 'Entrelinha API' }));
   api.get('/config', (_req, res) => {
     res.json({ data: { gateway: gateway.name, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION } });
   });
   api.use(catalogRoutes(db));
+  api.use(shippingRoutes(freight, addresses, writesPerMinute));
   api.use(authRoutes(auth, { cookieSecure: env.COOKIE_SECURE, attemptsPerMinute: loginsPerMinute }));
   api.use(orderRoutes({ db, auth, orders, payments, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION }));
   app.use('/api/v1', api);

@@ -13,6 +13,11 @@ const schema = z.object({
   ENABLE_PAYMENT_SIMULATION: flag,
   /** Vazio desativa a rota de webhooks. */
   WEBHOOK_SECRET: z.union([z.literal(''), z.string().min(16)]).default(''),
+  /** Sem token, o frete usa a tabela estimada. */
+  MELHOR_ENVIO_TOKEN: z.string().default(''),
+  MELHOR_ENVIO_BASE_URL: z.url().default('https://sandbox.melhorenvio.com.br'),
+  MELHOR_ENVIO_CONTACT: z.string().default(''),
+  SHIPPING_ORIGIN_ZIP: z.string().regex(/^\d{8}$/).default('01310100'),
   COOKIE_SECURE: flag,
   WRITES_PER_MINUTE: z.coerce.number().int().positive().default(40),
   LOGINS_PER_MINUTE: z.coerce.number().int().positive().default(10),

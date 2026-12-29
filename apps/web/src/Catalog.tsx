@@ -1,57 +1,95 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, money, type Product } from './api';
+import { DeliveryOptions, ZipField } from './Bag';
 import { useCart } from './cart';
-import { Illustration } from './Illustration';
+import { Arrow, Gallery, glide } from './Gallery';
 import { Failure, Loading, useLoad, useTitle } from './ui';
+import { useQuote } from './useDelivery';
 
 const FILTERS = [
   ['', 'Tudo'],
   ['vestuario', 'Vestuário'],
   ['acessorios', 'Acessórios'],
 ] as const;
-/** Peças da folha de abertura, na ordem das notas. */
-const ANNOTATED = ['tee', 'cap', 'tote', 'socks'];
-const tint = (p: Product) => ({ '--piece': p.color }) as CSSProperties;
+const SORTS = [
+  ['', 'Destaques'],
+  ['price_asc', 'Menor preço'],
+  ['price_desc', 'Maior preço'],
+  ['name', 'Nome'],
+] as const;
 
 export function Home() {
   useTitle('Roupas e acessórios');
-  const { data, error, retry } = useLoad(api.products, 'products');
+  const { data, error, retry } = useLoad(() => api.products(), 'products');
+  // Filtros ficam na URL: o botão voltar e links compartilhados funcionam.
   const [params, setParams] = useSearchParams();
   const filter = params.get('categoria') ?? '';
-  const shown = data?.filter((p) => !filter || p.category === filter);
-  const annotated = ANNOTATED.flatMap((kind) => data?.find((p) => p.illustration === kind) ?? []);
+  const sort = params.get('ordem') ?? '';
+  const search = params.get('busca') ?? '';
+  const change = (name: string, value: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    }, { preventScrollReset: true, replace: name === 'busca' });
+
+  const [typed, setTyped] = useState(search);
+  // Só quando a URL muda por fora, para não apagar o espaço de quem ainda digita.
+  useEffect(() => setTyped((current) => (current.trim() === search ? current : search)), [search]);
+  useEffect(() => {
+    if (typed.trim() === search) return;
+    const timer = setTimeout(() => change('busca', typed.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+
+  const query = new URLSearchParams({
+    ...(filter && { category: filter }), ...(search && { q: search }), ...(sort && { sort }),
+  }).toString();
+  const found = useLoad(() => (query ? api.products(query) : Promise.resolve(null)), query);
+  const result = query ? found.data : data;
+  // Mantém a lista anterior na tela enquanto a nova carrega.
+  const last = useRef(result);
+  if (result) last.current = result;
+  const shown = last.current;
 
   return (
     <>
-      <section className="pad">
+      <section className="hero">
         <div className="wrap">
-          <div className="pad-text">
-            <h1>Roupa para quem lê até a nota de rodapé</h1>
-            <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
-            <a className="button" href="#pecas">Ver as peças</a>
-          </div>
-          <ol className="look" aria-label="Peças em destaque">
-            {annotated.map((p) => (
-              <li key={p.slug} className={`look-${p.illustration}`}>
-                <Link to={`/produto/${p.slug}`}>
-                  <Illustration kind={p.illustration} color={p.color} />
-                  <span className="note"><span>{p.name}</span> <span>{money(p.priceCents)}</span></span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <h1>Roupa para quem lê até a nota de rodapé</h1>
+          <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
+          <a className="button light" href="#pecas">Ver as peças</a>
         </div>
+        <img src="/fotos/moletom-capitulo-um-2.webp" srcSet="/fotos/moletom-capitulo-um-2-720.webp 720w, /fotos/moletom-capitulo-um-2.webp 1600w" sizes="(min-width: 56rem) 50vw, 100vw" alt="" width="1600" height="2000" fetchPriority="high" />
       </section>
       <section className="wrap shelf" aria-labelledby="pecas">
         <div className="shelf-head">
           <h2 id="pecas">Peças</h2>
           <div className="filters" role="group" aria-label="Filtrar por categoria">
             {FILTERS.map(([id, label]) => (
-              <button key={id} aria-pressed={filter === id} onClick={() => setParams(id ? { categoria: id } : {}, { preventScrollReset: true })}>{label}</button>
+              <button key={id} aria-pressed={filter === id} onClick={() => change('categoria', id)}>{label}</button>
             ))}
           </div>
         </div>
+        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); change('busca', typed.trim()); }}>
+          <div className="field">
+            <label htmlFor="busca">Buscar peças</label>
+            <input id="busca" type="search" value={typed} maxLength={80} placeholder="algodão, boné, bolsa…" onChange={(e) => setTyped(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ordem">Ordenar por</label>
+            <select id="ordem" value={sort} onChange={(e) => change('ordem', e.target.value)}>
+              {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div>
+        </form>
+        <p className="hint count" role="status">
+          {search && result && (result.length === 1 ? '1 peça encontrada.' : `${result.length || 'Nenhuma'} ${result.length ? 'peças encontradas' : 'peça encontrada'}.`)}
+        </p>
+        {query && found.error && <Failure message={found.error.message} retry={found.retry} />}
+        {result?.length === 0 && <button className="button secondary" onClick={() => setParams({}, { preventScrollReset: true })}>Ver todas as peças</button>}
         {error && <Failure message={error.message} retry={retry} />}
         {!data && !error && (
           <>
@@ -61,6 +99,7 @@ export function Home() {
         )}
         <ul className="grid">{shown?.map((p) => <Card key={p.slug} product={p} />)}</ul>
       </section>
+      {data && <Editorial products={data} />}
       <section className="how">
         <div className="wrap">
           <h2>Como funciona a compra</h2>
@@ -75,13 +114,36 @@ export function Home() {
   );
 }
 
+/** Três peças em destaque, como em uma revista. */
+function Editorial({ products }: { products: Product[] }) {
+  const spread = [['camiseta-nota-de-rodape', 3], ['camisa-margem', 2], ['bolsa-biblioteca', 1]] as const;
+  return (
+    <section className="wrap editorial" aria-label="Em detalhe">
+      {spread.map(([slug, index]) => {
+        const p = products.find((item) => item.slug === slug);
+        const photo = p?.photos[index];
+        return p && photo && (
+          <Link key={slug} to={`/produto/${slug}`}>
+            <img src={photo.url} srcSet={`${photo.thumbUrl} 720w, ${photo.url} 1600w`} sizes="(min-width: 48rem) 33vw, 100vw" alt="" width="1600" height="2000" loading="lazy" />
+            <h2>{p.name}</h2>
+            <p>{p.description}</p>
+          </Link>
+        );
+      })}
+    </section>
+  );
+}
+
 function Card({ product: p }: { product: Product }) {
   const soldOut = p.variants.every((v) => v.stock === 0);
   const sizes = p.variants.filter((v) => v.stock > 0).map((v) => v.size).join(', ');
   return (
-    <li className="card" style={tint(p)}>
+    <li className="card">
       <Link to={`/produto/${p.slug}`}>
-        <div className="plate"><Illustration kind={p.illustration} color={p.color} /></div>
+        <div className="plate">
+          {/* A segunda foto aparece ao passar o mouse. */}
+          {p.photos.slice(0, 2).map((photo) => <img key={photo.url} src={photo.thumbUrl} alt="" width="720" height="900" loading="lazy" />)}
+        </div>
         <h3>{p.name}</h3>
         <p className="card-price">{soldOut ? 'Esgotado' : money(p.priceCents)}</p>
         {!soldOut && <p className="hint">Tamanho {sizes}</p>}
@@ -92,7 +154,7 @@ function Card({ product: p }: { product: Product }) {
 
 export function ProductPage() {
   const { slug = '' } = useParams();
-  const { data: products, error, retry } = useLoad(api.products, 'products');
+  const { data: products, error, retry } = useLoad(() => api.products(), 'products');
   const product = products?.find((p) => p.slug === slug);
   useTitle(product?.name ?? 'Peça');
   if (error) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;
@@ -101,20 +163,44 @@ export function ProductPage() {
     return <div className="wrap page notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;
   const others = products.filter((p) => p !== product);
   const start = products.indexOf(product);
-  const related = [0, 1, 2].map((i) => others[(start + i) % others.length]!);
+  const related = others.map((_, i) => others[(start + i) % others.length]!);
   return (
     <>
       <ProductDetail key={slug} product={product} />
-      <section className="wrap shelf" aria-labelledby="outras">
-        <h2 id="outras">Outras peças</h2>
-        <ul className="grid related">{related.map((p) => <Card key={p.slug} product={p} />)}</ul>
-      </section>
+      <Related key={`outras-${slug}`} products={related} />
     </>
   );
 }
 
+/** Carrossel com as outras peças da loja. */
+function Related({ products }: { products: Product[] }) {
+  const rail = useRef<HTMLUListElement>(null);
+  const [edge, setEdge] = useState<'start' | 'end' | null>('start');
+  function move(direction: 1 | -1) {
+    const list = rail.current!;
+    const step = list.firstElementChild!.getBoundingClientRect().width;
+    list.scrollBy({ left: direction * step, behavior: glide() });
+  }
+  function onScroll() {
+    const { scrollLeft, clientWidth, scrollWidth } = rail.current!;
+    setEdge(scrollLeft < 8 ? 'start' : scrollLeft + clientWidth > scrollWidth - 8 ? 'end' : null);
+  }
+  return (
+    <section className="wrap shelf" aria-labelledby="outras" aria-roledescription="carrossel">
+      <div className="shelf-head">
+        <h2 id="outras">Outras peças</h2>
+        <div className="rail-arrows">
+          <button className="arrow previous" onClick={() => move(-1)} disabled={edge === 'start'} aria-label="Peças anteriores"><Arrow /></button>
+          <button className="arrow next" onClick={() => move(1)} disabled={edge === 'end'} aria-label="Próximas peças"><Arrow /></button>
+        </div>
+      </div>
+      <ul className="rail" ref={rail} onScroll={onScroll}>{products.map((p) => <Card key={p.slug} product={p} />)}</ul>
+    </section>
+  );
+}
+
 function ProductDetail({ product: p }: { product: Product }) {
-  const { add } = useCart();
+  const { add, setOpen } = useCart();
   const single = p.variants.length === 1 ? p.variants[0]!.id : null;
   const [selected, setSelected] = useState<number | null>(single);
   const [message, setMessage] = useState<'added' | 'choose' | null>(null);
@@ -129,13 +215,14 @@ function ProductDetail({ product: p }: { product: Product }) {
 
   function addToBag() {
     if (!variant) return setMessage('choose');
-    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, illustration: p.illustration, color: p.color });
+    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, photo: p.photos[0]?.thumbUrl ?? '' });
     setMessage('added');
+    setOpen(true);
   }
 
   return (
-    <article className="product" style={tint(p)}>
-      <div className="stage"><Illustration kind={p.illustration} color={p.color} /></div>
+    <article className="wrap product">
+      <Gallery photos={p.photos} name={p.name} />
       <div className="product-info">
         <Link className="back" to="/">Todas as peças</Link>
         <h1>{p.name}</h1>
@@ -161,14 +248,29 @@ function ProductDetail({ product: p }: { product: Product }) {
           <button className="button" onClick={addToBag} disabled={soldOut}>{soldOut ? 'Esgotado' : 'Adicionar à sacola'}</button>
           <div role="status" className={`feedback ${message ?? ''}`}>
             {message === 'choose' && 'Escolha um tamanho para continuar.'}
-            {message === 'added' && <>Na sacola. <Link to="/sacola">Ver sacola e pagar</Link></>}
+            {message === 'added' && <><p>Na sacola.</p><Link className="button secondary" to="/sacola">Ver sacola e pagar</Link></>}
           </div>
         </div>
+        {!soldOut && <PieceDelivery variantId={p.variants[firstAvailable]!.id} />}
         <dl className="sheet">
           <div><dt>Do que é feita</dt><dd>{p.composition}</dd></div>
           <div><dt>Como cuidar</dt><dd>{p.care}</dd></div>
         </dl>
       </div>
     </article>
+  );
+}
+
+/** Medidas e peso são da peça, então o tamanho escolhido não muda o frete. */
+function PieceDelivery({ variantId }: { variantId: number }) {
+  const { delivery } = useCart();
+  const quote = useQuote(delivery.zip, [{ variantId, quantity: 1 }]);
+  return (
+    <fieldset className="delivery piece-delivery">
+      <legend>Frete e prazo</legend>
+      <ZipField name="peca.cep" />
+      <DeliveryOptions zip={delivery.zip} quote={quote} />
+      {quote.options && <p className="hint">Frete para uma peça. Com mais peças, a sacola recalcula.</p>}
+    </fieldset>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFirstPiece, buy, fillCheckout, restock, sendWebhook, setGateway, signUp, sql } from './helpers';
+import { addFirstPiece, buy, fillCheckout, openAccount, restock, sendWebhook, setGateway, signOut, signUp, sql } from './helpers';
 
 test.beforeEach(({ page }) => {
   restock();
@@ -80,6 +80,17 @@ test('formulário aponta os erros e leva ao primeiro', async ({ page }) => {
   await expect(page.getByText('Informe seu nome completo.')).toBeHidden();
 });
 
+test('o frete muda com a escolha e entra no pedido', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await fillCheckout(page);
+  await expect(page.getByRole('button', { name: /^Pagar R\$\s102,80/ })).toBeVisible();
+  await page.getByText('Expressa').click();
+  await page.getByRole('button', { name: /^Pagar R\$\s109,80/ }).click();
+  await expect(page.getByText('Entrega expressa')).toBeVisible();
+  await expect(page.getByLabel('Resumo do pedido')).toContainText('109,80');
+});
+
 test('exige tamanho e avisa', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('region', { name: 'Peças', exact: true }).getByRole('listitem').first().getByRole('link').click();
@@ -105,6 +116,13 @@ test('filtra as peças', async ({ page }) => {
   await page.getByRole('button', { name: 'Acessórios' }).click();
   await expect(cards).toHaveCount(3);
   await expect(page).toHaveURL(/categoria=acessorios/);
+  await page.getByLabel('Ordenar por').selectOption('Menor preço');
+  await expect(cards.first()).toContainText('Meia Ponto e Vírgula');
+  await page.getByLabel('Buscar peças').fill('bone');
+  await expect(cards).toHaveCount(1);
+  await expect(page.getByText('1 peça encontrada.')).toBeVisible();
+  await page.reload();
+  await expect(cards).toHaveCount(1);
 });
 
 test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {
@@ -125,6 +143,7 @@ test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {
   await expect(visitor.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible();
   await other.close();
 
+  await openAccount(page);
   await page.getByRole('link', { name: 'Pedidos', exact: true }).click();
   await expect(page.locator('.orders li')).toHaveCount(1);
   await page.getByLabel('Situação').selectOption('Pago');
@@ -133,7 +152,7 @@ test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {
   await expect(page.getByRole('heading', { name: 'Área restrita' })).toBeVisible();
 
   await page.goto('/pedidos');
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.getByLabel('E-mail').fill(person.email);
   await page.getByLabel('Senha').fill('senha errada aqui');
@@ -170,5 +189,35 @@ test('compra só com o teclado', async ({ page, isMobile }) => {
   await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Na sacola.')).toBeVisible();
+  const bag = page.getByRole('dialog', { name: 'Sua sacola' });
+  await expect(bag.getByRole('button', { name: 'Fechar sacola' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(bag).toBeHidden();
+  await expect(add).toBeFocused();
+});
+
+test('administrador envia e o cliente acompanha até a entrega', async ({ page, browser }) => {
+  await signUp(page);
+  await buy(page);
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByText('Entregar para Clarice Teste')).toBeVisible();
+  const url = page.url();
+
+  const staffContext = await browser.newContext({ baseURL: new URL(url).origin });
+  const staff = await staffContext.newPage();
+  const { email } = await signUp(staff);
+  sql(`UPDATE users SET role = 'admin' WHERE email = '${email}'`);
+  await staff.goto('/admin');
+  await staff.getByLabel('Situação').selectOption('Em preparação');
+  await staff.locator(`.orders a[href="${new URL(url).pathname}"]`).click();
+  await staff.getByLabel('Código de rastreio (opcional)').fill('aa123456789br');
+  await staff.getByRole('button', { name: 'Marcar como enviado' }).click();
+  await expect(staff.getByRole('heading', { name: 'Pedido a caminho' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('AA123456789BR')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marcar como entregue' })).toBeHidden();
+  await staff.getByRole('button', { name: 'Marcar como entregue' }).click();
+  await expect(staff.getByRole('heading', { name: 'Pedido entregue' })).toBeVisible();
+  await staffContext.close();
 });

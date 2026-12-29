@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo, sacola, checkout com Pix em ambiente de testes, acompanhamento do pedido, contas com histórico e área administrativa. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md).
 
@@ -16,6 +16,8 @@ Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo ba
 | Execução | Docker Compose, nginx, GitHub Actions | |
 
 ## Como executar
+
+Os comandos estão em Bash. No Windows, use o Git Bash.
 
 ### Tudo com Docker
 
@@ -50,7 +52,7 @@ npm run dev:web       # http://localhost:5173
 
 ### Conta de administrador
 
-Crie uma conta pela loja e promova-a:
+O administrador vê todos os pedidos e registra envio e entrega. Crie uma conta pela loja e promova-a:
 
 ```bash
 npm run user:admin -- email@exemplo.com
@@ -66,7 +68,9 @@ npm test                          # API em Node e frontend
 sh apps/api-rust/cargo.sh test    # API em Rust, sem precisar instalar Rust
 ```
 
-Os testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+Os testes unitários da API ficam em `apps/api/test/unit` (senha, estados do pagamento, CEP e frete, assinatura do webhook e configuração) e não precisam de banco. Os demais testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+
+#### UI e UX com Playwright
 
 Os testes de ponta a ponta usam a loja completa rodando no Docker, com qualquer uma das duas APIs, e criam contas e pedidos nela:
 
@@ -76,7 +80,24 @@ LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up 
 npm run test:e2e
 ```
 
-Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas e administração em desktop, Android e iPhone emulados. Também conferem acessibilidade (axe, WCAG 2.2 AA), rolagem horizontal e tamanho dos alvos de toque em cinco larguras, de 320 a 1440 px.
+| Arquivo | O que verifica |
+|---|---|
+| `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
+| `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
+| `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
+| `e2e/gallery.spec.ts` | **Fotos**: carrossel por setas, miniaturas e teclado, lupa que segue o mouse, foto ampliada no toque e carrossel de outras peças |
+| `e2e/menu.spec.ts` | **Menu**: categorias, busca, conta e menu lateral do celular, em seis larguras |
+| `e2e/mobile.spec.ts` | **Celular**: compra completa por toque, deslizar a foto com o dedo e aparelho deitado (Android e iPhone simulados) |
+| `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
+| `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
+
+`screens.spec.ts` percorre as larguras no desktop e `mobile.spec.ts` roda só nos celulares. Os demais rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
+
+```bash
+npx playwright show-report
+```
+
+O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
 
 ## Variáveis de ambiente
 
@@ -89,25 +110,30 @@ Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas
 | `GATEWAY_BASE_URL`, `GATEWAY_TOKEN` | Endereço e token do gateway. O token só é lido pelo backend |
 | `GATEWAY_TIMEOUT_MS` | Tempo limite das chamadas ao gateway |
 | `SANDBOX_PORT`, `SANDBOX_TOKEN` | Porta e token fictício do sandbox local |
+| `WEBHOOK_URL` | Para onde o sandbox local envia os avisos de pagamento |
 | `DOCKER_GATEWAY_BASE_URL` | Endereço do gateway usado pela API dentro do Docker |
 | `WEBHOOK_SECRET` | Segredo que assina os webhooks. Vazio desliga a rota |
 | `COOKIE_SECURE` | `true` quando a loja estiver em HTTPS |
 | `LOGINS_PER_MINUTE`, `WRITES_PER_MINUTE` | Limites por IP |
+| `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTACT` | Token de cotação e e-mail de contato exigido pelo Melhor Envio. Sem token, o frete é estimado |
+| `MELHOR_ENVIO_BASE_URL`, `SHIPPING_ORIGIN_ZIP` | Endereço do Melhor Envio e CEP de origem |
 | `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o Pix manualmente |
 
 ## Pagamento
 
 Integração escrita para o **Juntos Se Faz (staging)**, seguindo a [documentação pública](https://www.juntosefaz.com.br/gateway/docs).
 
-> **Aviso: o gateway usado por padrão é uma simulação local, não oficial** (`apps/sandbox`).
+**Testado no staging oficial em 29/12/2026**, com token próprio, pela API e pelo navegador (desktop, Android e iPhone emulados): criação do Pix, aprovação, recusa com nova tentativa e cancelamento.
+
+> **Aviso: sem token, a loja usa uma simulação local, não oficial** (`apps/sandbox`). É o padrão do `.env.example`, porque o token é pessoal e não pode ir para o repositório. Assim, qualquer pessoa executa o projeto sem criar conta no gateway, e o CI testa também as falhas que o staging não permite provocar.
 >
-> **Por que foi necessária:** em 28/12/2026, a ativação do token de staging exigia um pagamento via Pix de R$ 7,80 e o CPF do candidato. Optei por não fazer o pagamento. Na Pagsmile, a outra opção do desafio, não encontrei cadastro direto para obter credenciais próprias, e a documentação pede para não usar as de exemplo.
->
-> **O que não foi testado:** nenhuma chamada autenticada foi feita ao staging oficial.
+> **O que só foi testado no sandbox local:** gateway indisponível ou lento, respostas inválidas e webhooks. O CI não chama o staging oficial.
+
+A API registra em cada pagamento qual dos dois foi usado (`juntosefaz` ou `sandbox-local`), e `GET /api/v1/config` mostra o que está ativo.
 
 ### Sandbox local
 
-É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) que usaria com o staging oficial.
+É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) usado com o staging oficial.
 
 Ele também provoca falhas, por uma rota que não existe no gateway oficial:
 
@@ -135,7 +161,14 @@ GATEWAY_BASE_URL=https://www.juntosefaz.com.br/gateway/api/v1
 GATEWAY_TOKEN=<seu token>
 ```
 
-No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`.
+No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`. Depois, recrie os contêineres com `docker compose --profile full up -d`.
+
+Os testes de ponta a ponta esperam o sandbox local, porque provocam falhas nele. Eles também esperam o frete estimado. Com tokens no `.env`, suba a loja para os testes assim, sem editar o arquivo:
+
+```bash
+DOCKER_GATEWAY_BASE_URL= GATEWAY_TOKEN= SANDBOX_TOKEN= MELHOR_ENVIO_TOKEN= \
+  LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up -d --build --wait
+```
 
 ### Fluxo
 
@@ -147,6 +180,8 @@ sacola → POST /orders            reserva o estoque       pedido: awaiting_paym
             declined             pagamento: declined     pedido continua aberto para nova tentativa
        → cancelamento            gateway: /cancel        estoque devolvido
        → prazo esgotado          pedido: expired         estoque devolvido
+
+pedido pago → envio: preparing → shipped → delivered     registrado pelo administrador
 ```
 
 ### O staging não guarda estado
@@ -167,8 +202,18 @@ Para enviar um aviso pelo sandbox, em desenvolvimento:
 
 ```bash
 curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: application/json' \
-  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 89.90, "status": "approved"}'
+  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 102.80, "status": "approved"}'
 ```
+
+### CEP e frete
+
+- **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
+- **Frete:** cotado no [Melhor Envio](https://docs.melhorenvio.com.br) (PAC e SEDEX, ambiente de testes), pelas medidas e pelo peso das peças embaladas. Só CEP, medidas, peso e valor das peças são enviados, nunca dados de quem compra. **Testado no serviço real em 29/12/2026.**
+- **O CEP vale para a loja toda.** Informado na página da peça ou na janela da sacola, ele segue até o pagamento, junto com o tipo de entrega. Fica guardado só no navegador.
+- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts`), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
+- **Configuração:** crie uma conta gratuita no [ambiente de testes](https://sandbox.melhorenvio.com.br), gere um token só com a permissão `shipping-calculate` e preencha `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTACT` no `.env`.
+- **O frete não muda em silêncio.** A cotação vale por 10 minutos. Se o valor não for mais o que a pessoa viu, o pedido responde 409 (`shipping_changed`) e a loja mostra o novo.
+- **O valor cobrado é sempre recalculado ao criar o pedido.** O cliente envia só o tipo de entrega.
 
 ## Decisões de arquitetura
 
@@ -189,35 +234,42 @@ benchmark/         comparação de desempenho e de respostas
 - **Uma cobrança ativa por pedido**, garantida por índice único parcial, mesmo com cliques simultâneos.
 - **Estoque reservado com lock de linha** e `CHECK (stock >= 0)` como última barreira.
 - **A chamada ao gateway fica fora da transação**, para não segurar locks enquanto a rede responde.
-- **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante e quantidade.
+- **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante, quantidade e tipo de entrega.
 - **Na dúvida, não aprova**: timeout, resposta inesperada ou pedido vencido nunca resultam em `paid`.
-
+- **Senha segura no cadastro**: 10 caracteres ou mais, com maiúscula, minúscula, número e caractere especial. A tela marca cada requisito enquanto a pessoa digita, e a API é quem recusa.
 - **Senhas com scrypt** e sessão em cookie `HttpOnly`, `SameSite=Lax`. O banco guarda só o hash do token.
 - **Pedido de outra conta responde 404**, e não 403, para não confirmar que ele existe.
+- **O envio tem estado próprio**, separado do pagamento. Uma `CHECK` garante que só pedido pago tem envio, e cada etapa só pode vir da anterior.
+- **O endereço só aparece** para o dono do pedido, com conta, e para administradores.
+- **A busca acontece no banco**, com `unaccent`, e a ordenação usa uma lista fechada de opções.
 - **Cada resposta traz `X-Request-Id`**, o mesmo id dos logs estruturados.
 
 ### Limitações conhecidas
 
 - Pedidos feitos sem conta são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
 - Não há confirmação de e-mail nem recuperação de senha.
+- As medidas das peças embaladas são estimadas, e o ambiente de testes do Melhor Envio pode ter preços diferentes dos reais.
 - Os limites por IP ficam na memória de cada processo.
 - Se a API cair durante a criação do Pix, a cobrança pode existir no gateway sem registro do id. A tentativa é marcada como falha após 1 minuto e pode ser refeita.
 
 ## API
 
-Especificação OpenAPI 3.1 em `GET /api/v1/openapi.json`.
+Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333, em desenvolvimento), com link no rodapé da loja. A especificação OpenAPI 3.1 está em `GET /api/v1/openapi.json`.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/api/v1/products?category=` | Lista produtos |
+| GET | `/api/v1/products?category=&q=&sort=` | Lista, busca e ordena produtos |
 | GET | `/api/v1/products/:slug` | Detalha um produto |
+| GET | `/api/v1/shipping/address/:zip` | Busca o endereço pelo CEP |
+| GET | `/api/v1/shipping/quote?zip=&items=1:2` | Calcula o frete dos itens (`variante:quantidade`) |
 | POST | `/api/v1/orders` | Cria o pedido |
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
 | POST | `/api/v1/orders/:id/payments` | Gera o Pix |
 | POST | `/api/v1/orders/:id/cancel` | Cancela o pedido |
 | GET | `/api/v1/orders/:id/payments` | Transações do pedido, com a trilha de estados |
-| GET | `/api/v1/orders?status=&page=&pageSize=` | Histórico da conta |
+| GET | `/api/v1/orders?status=&fulfillment=&page=&pageSize=` | Histórico da conta |
 | GET | `/api/v1/admin/orders` | Todos os pedidos, só para administradores |
+| POST | `/api/v1/admin/orders/:id/fulfillment` | Registra envio ou entrega, só para administradores |
 | POST | `/api/v1/auth/register`, `/login`, `/logout` | Conta e sessão |
 | GET | `/api/v1/auth/me` | Conta atual |
 | POST | `/api/v1/webhooks/payments` | Avisos assinados do gateway |
@@ -229,7 +281,8 @@ curl -X POST http://localhost:3333/api/v1/orders \
   -H 'Idempotency-Key: 3f0c8a52-6a0e-4c0e-9d57-0d3a4c1b7e11' \
   -d '{
     "customer": {"name": "Clarice Teste", "email": "clarice@example.com", "phone": "11912345678"},
-    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "city": "São Paulo", "state": "SP"},
+    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "district": "Bela Vista", "city": "São Paulo", "state": "SP"},
+    "delivery": "economy",
     "items": [{"variantId": 1, "quantity": 1}]
   }'
 ```
@@ -239,11 +292,14 @@ curl -X POST http://localhost:3333/api/v1/orders \
   "data": {
     "id": "8d1cda2e-f049-42ca-8838-9ae2ab2a3b43",
     "status": "awaiting_payment",
-    "totalCents": 8990,
+    "totalCents": 10280,
     "expiresAt": "2026-12-28T20:54:00.000Z",
     "createdAt": "2026-12-28T20:39:00.000Z",
     "customerEmail": "c•••@example.com",
     "items": [{"productName": "Camiseta Nota de Rodapé", "size": "P", "unitPriceCents": 8990, "quantity": 1}],
+    "delivery": {"service": "economy", "priceCents": 1290, "days": 4},
+    "fulfillment": null,
+    "recipient": null,
     "payment": null
   }
 }
@@ -251,9 +307,25 @@ curl -X POST http://localhost:3333/api/v1/orders \
 
 Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. Em erros de validação (422), `fields` lista cada campo.
 
+## Fotos
+
+As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e editar sem custo. Elas foram recortadas em 4:5 e salvas em WebP: 1600 px para a lupa e 720 px para listas e celulares. As pessoas fotografadas não têm relação com a loja, que é fictícia.
+
+| Peça | Autoria | Originais |
+|---|---|---|
+| Camiseta Nota de Rodapé | [MART PRODUCTION](https://www.pexels.com/@mart-production/) | [9558265](https://www.pexels.com/photo/9558265/), [9558761](https://www.pexels.com/photo/9558761/), [9558584](https://www.pexels.com/photo/9558584/), [9558899](https://www.pexels.com/photo/9558899/) |
+| Moletom Capítulo Um | [Angela Roma](https://www.pexels.com/@angela-roma/) | [7479820](https://www.pexels.com/photo/7479820/), [7479808](https://www.pexels.com/photo/7479808/), [7480080](https://www.pexels.com/photo/7480080/), [7479843](https://www.pexels.com/photo/7479843/) |
+| Camisa Margem | [eduardo199o9](https://www.pexels.com/@eduardo199o9-178988127/) | [37741911](https://www.pexels.com/photo/37741911/), [37741913](https://www.pexels.com/photo/37741913/), [37741917](https://www.pexels.com/photo/37741917/), [37741914](https://www.pexels.com/photo/37741914/) |
+| Bolsa Biblioteca | [Artem Podrez](https://www.pexels.com/@artempodrez/) | [6786904](https://www.pexels.com/photo/6786904/), [6786900](https://www.pexels.com/photo/6786900/), [6786901](https://www.pexels.com/photo/6786901/), [6787035](https://www.pexels.com/photo/6787035/) |
+| Boné Parênteses | [MART PRODUCTION](https://www.pexels.com/@mart-production/) | [9558763](https://www.pexels.com/photo/9558763/), [9558600](https://www.pexels.com/photo/9558600/), [9558255](https://www.pexels.com/photo/9558255/), [9558688](https://www.pexels.com/photo/9558688/) |
+| Meia Ponto e Vírgula | [cottonbro studio](https://www.pexels.com/@cottonbro/) | [6727415](https://www.pexels.com/photo/6727415/), [6727414](https://www.pexels.com/photo/6727414/), [6727408](https://www.pexels.com/photo/6727408/) |
+
 ## Uso de inteligência artificial
 
 - **Ferramenta:** Claude Code (Anthropic).
-- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código das duas APIs e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, comparação automática das respostas das duas APIs e testes de ponta a ponta no navegador, em desktop e celular emulado.
-- **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._
+- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código das duas APIs e do frontend, design, escolha e recorte das fotos, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP comparação automática das respostas das duas APIs, testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
+- **Minha revisão:**
+  - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, e as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio.
+  - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo.

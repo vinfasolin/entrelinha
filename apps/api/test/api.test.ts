@@ -3,10 +3,13 @@ import pg from 'pg';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hashPassword } from '../src/modules/auth/password.js';
 import { createApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
 import { GatewayError, type PaymentGateway } from '../src/modules/payments/gateway.js';
+import { AddressLookup } from '../src/modules/shipping/address-lookup.js';
+import { MelhorEnvio } from '../src/modules/shipping/melhor-envio.js';
 import { FakeGateway } from './fake-gateway.js';
 
 const ADMIN_URL =
@@ -26,7 +29,7 @@ const build = (overrides = {}) =>
 
 const body = (quantity = 1) => ({
   customer: { name: 'Clarice Teste', email: 'clarice@example.com', phone: '(11) 91234-5678' },
-  shipping: { zip: '01310-100', street: 'Av. Paulista', number: '1000', city: 'São Paulo', state: 'sp' },
+  shipping: { zip: '01310-100', street: 'Av. Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', state: 'sp' },
   items: [{ variantId, quantity }],
 });
 const post = (app: ReturnType<typeof build>['app'], path: string, payload: object = {}) =>
@@ -68,8 +71,143 @@ describe('catálogo', () => {
     const { app } = build();
     const res = await request(app).get('/api/v1/products?category=acessorios');
     expect(res.body.data).toHaveLength(3);
+    expect(res.body.data[0].photos[0]).toEqual({
+      url: expect.stringMatching(/^\/fotos\/.+-1\.webp$/), thumbUrl: expect.stringMatching(/-1-720\.webp$/), alt: expect.any(String),
+    });
     expect((await request(app).get('/api/v1/products?category=x')).status).toBe(422);
     expect((await request(app).get('/api/v1/products/nao-existe')).status).toBe(404);
+  });
+
+  it('busca sem acento, trata curingas como texto e ordena', async () => {
+    const { app } = build();
+    const names = async (query: string) =>
+      (await request(app).get(`/api/v1/products?${query}`)).body.data.map((p: { name: string }) => p.name);
+    expect(await names('q=BONE')).toEqual(['Boné Parênteses']);
+    expect(await names('q=_')).toEqual([]);
+    expect(await names('q=nada-disso')).toEqual([]);
+    const prices = (await request(app).get('/api/v1/products?sort=price_desc')).body.data.map((p: { priceCents: number }) => p.priceCents);
+    expect(prices).toEqual([...prices].sort((a, b) => b - a));
+    expect((await request(app).get('/api/v1/products?sort=id;drop')).status).toBe(422);
+  });
+});
+
+describe('entrega', () => {
+  const lookup = (replies: (() => Response)[]) => {
+    const urls: string[] = [];
+    const fetcher = (async (url: string) => {
+      urls.push(url);
+      return replies.shift()!();
+    }) as unknown as typeof fetch;
+    return { urls, addresses: new AddressLookup(pino({ level: 'silent' }), fetcher) };
+  };
+  const paulista = { logradouro: 'Avenida Paulista', bairro: 'Bela Vista', localidade: 'São Paulo', uf: 'SP' };
+  const withAddresses = (addresses: AddressLookup) =>
+    createApp({ db, gateway, env, addresses, log: pino({ level: 'silent' }) }).app;
+
+  it('busca o endereço uma vez e guarda a resposta', async () => {
+    const { urls, addresses } = lookup([() => Response.json(paulista)]);
+    const app = withAddresses(addresses);
+    for (const zip of ['01310-100', '01310100']) {
+      const res = await request(app).get(`/api/v1/shipping/address/${zip}`);
+      expect(res.body.data).toEqual({ zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' });
+    }
+    expect(urls).toHaveLength(1);
+  });
+
+  it('usa o segundo serviço quando o primeiro falha e recusa resposta incoerente', async () => {
+    const down = () => new Response('', { status: 503 });
+    const backup = { street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' };
+    const good = lookup([down, () => Response.json(backup)]);
+    expect((await request(withAddresses(good.addresses)).get('/api/v1/shipping/address/01310100')).body.data.city).toBe('São Paulo');
+    const wrong = lookup([down, () => Response.json({ ...backup, state: 'PR' })]);
+    expect((await request(withAddresses(wrong.addresses)).get('/api/v1/shipping/address/01310100')).status).toBe(502);
+  });
+
+  it('distingue CEP inexistente de CEP inválido', async () => {
+    const { addresses } = lookup([() => Response.json({ erro: 'true' })]);
+    const app = withAddresses(addresses);
+    expect((await request(app).get('/api/v1/shipping/address/99999999')).status).toBe(404);
+    expect((await request(app).get('/api/v1/shipping/address/123')).status).toBe(422);
+    expect((await request(app).get('/api/v1/shipping/address/00000000')).status).toBe(422);
+  });
+
+  it('cobra por região e peso', async () => {
+    const { app } = build();
+    const prices = async (zip: string, quantity: number) =>
+      (await request(app).get(`/api/v1/shipping/quote?zip=${zip}&items=${variantId}:${quantity}`)).body.data
+        .map((o: { priceCents: number }) => o.priceCents);
+    expect(await prices('01310100', 1)).toEqual([1290, 1990]);
+    expect(await prices('01310100', 5)).toEqual([1590, 2590]); // 1 kg
+    expect(await prices('69005010', 1)).toEqual([2990, 5290]);
+    expect((await request(app).get('/api/v1/shipping/quote?zip=01310100&items=999999:1')).status).toBe(422);
+    expect((await request(app).get('/api/v1/shipping/quote?zip=01310100&items=x')).status).toBe(422);
+  });
+
+  it('recalcula o frete no pedido e confere a UF com o CEP', async () => {
+    const { app } = build();
+    const send = (payload: object) => post(app, '/orders', payload).set('Idempotency-Key', randomUUID());
+    const express = await send({ ...body(), delivery: 'express', shippingCents: 1 });
+    expect(express.body.data).toMatchObject({ totalCents: 8990 + 1990, delivery: { service: 'express', priceCents: 1990, days: 1 } });
+    const wrong = await send({ ...body(), shipping: { ...body().shipping, state: 'RJ' } });
+    expect(wrong.body.error.fields).toEqual([{ path: 'shipping.state', message: 'A UF não corresponde ao CEP.' }]);
+  });
+});
+
+describe('cotação na transportadora', () => {
+  // Formato da documentação do Melhor Envio.
+  const answer = [
+    { id: 2, name: 'SEDEX', price: '40.00', custom_price: '46.23', custom_delivery_time: 4 },
+    { id: 1, name: 'PAC', price: '37.79', custom_price: '37.79', custom_delivery_time: 9 },
+  ];
+  const withCarrier = (replies: (() => Response)[]) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const carrier = new MelhorEnvio({
+      baseUrl: 'https://frete.example', token: 'token-de-teste', contact: 'contato@example.com', originZip: '01310100',
+      fetch: (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return replies.shift()!();
+      }) as unknown as typeof fetch,
+    });
+    const { app } = createApp({ db, gateway, env, carrier, log: pino({ level: 'silent' }), writesPerMinute: 1000 });
+    const quote = async () => (await request(app).get(`/api/v1/shipping/quote?zip=20040002&items=${variantId}:2`)).body.data;
+    return { app, calls, quote };
+  };
+  const rio = () => ({ ...body(2), shipping: { ...body().shipping, zip: '20040002', city: 'Rio de Janeiro', state: 'RJ' } });
+
+  it('envia medidas e peso, sem dados de quem compra, e usa a mesma cotação no pedido', async () => {
+    const { app, calls, quote } = withCarrier([() => Response.json(answer)]);
+    expect(await quote()).toEqual([
+      { service: 'economy', name: 'PAC', priceCents: 3779, days: 9, source: 'melhor-envio' },
+      { service: 'express', name: 'SEDEX', priceCents: 4623, days: 4, source: 'melhor-envio' },
+    ]);
+    const res = await post(app, '/orders', { ...rio(), delivery: 'express', expectedShippingCents: 4623 }).set('Idempotency-Key', randomUUID());
+    expect(res.body.data).toMatchObject({ totalCents: 2 * 8990 + 4623, delivery: { service: 'express', priceCents: 4623, days: 4 } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('https://frete.example/api/v2/me/shipment/calculate');
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+      from: { postal_code: '01310100' }, to: { postal_code: '20040002' }, services: '1,2',
+      options: { receipt: false, own_hand: false },
+      products: [{ id: String(variantId), width: 25, height: 3, length: 30, weight: 0.2, insurance_value: 89.9, quantity: 2 }],
+    });
+  });
+
+  it('usa a estimativa quando a transportadora falha, sem insistir a cada cliente', async () => {
+    const { calls, quote } = withCarrier([() => new Response('', { status: 401 })]);
+    for (const _ of [1, 2]) expect((await quote())[0]).toMatchObject({ priceCents: 1790, source: 'estimate' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ignora serviço que não atende o trecho', async () => {
+    const { quote } = withCarrier([() => Response.json([answer[1], { id: 2, name: 'SEDEX', error: 'Trecho não atendido.' }])]);
+    expect((await quote()).map((o: { name: string }) => o.name)).toEqual(['PAC']);
+  });
+
+  it('recusa o pedido se o frete não for mais o que a pessoa viu', async () => {
+    const { app } = build();
+    const before = await stock();
+    const res = await post(app, '/orders', { ...rio(), expectedShippingCents: 1 }).set('Idempotency-Key', randomUUID());
+    expect([res.status, res.body.error.code]).toEqual([409, 'shipping_changed']);
+    expect(await stock()).toBe(before);
   });
 });
 
@@ -78,7 +216,7 @@ describe('criação do pedido', () => {
     const { app } = build();
     const res = await post(app, '/orders', { ...body(2), totalCents: 1 }).set('Idempotency-Key', randomUUID());
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ status: 'awaiting_payment', totalCents: 17980, customerEmail: 'c•••@example.com' });
+    expect(res.body.data).toMatchObject({ status: 'awaiting_payment', totalCents: 17980 + 1290, customerEmail: 'c•••@example.com', delivery: { service: 'economy', priceCents: 1290 } });
     expect(await stock()).toBe(3);
   });
 
@@ -117,7 +255,7 @@ describe('pagamento', () => {
     const id = await createOrder(app);
     const started = await post(app, `/orders/${id}/payments`);
     expect(started.status).toBe(201);
-    expect(started.body.data.payment).toMatchObject({ status: 'pending', amountCents: 8990 });
+    expect(started.body.data.payment).toMatchObject({ status: 'pending', amountCents: 8990 + 1290 });
 
     const paid = await post(app, `/orders/${id}/simulate`, { action: 'approve' });
     expect(paid.body.data).toMatchObject({ status: 'paid', payment: { status: 'approved' } });
@@ -198,12 +336,22 @@ describe('pagamento', () => {
   });
 });
 
-const person = (name: string) => ({ name: `${name} Teste`, email: `${name.toLowerCase()}@example.com`, password: 'uma senha longa' });
+const person = (name: string) => ({ name: `${name} Teste`, email: `${name.toLowerCase()}@example.com`, password: 'Uma senha l0nga!' });
 async function signUp(app: ReturnType<typeof build>['app'], name: string) {
   const agent = request.agent(app);
   expect((await agent.post('/api/v1/auth/register').send(person(name))).status).toBe(201);
   return agent;
 }
+
+describe('documentação', () => {
+  it('serve o contrato em JSON e como página', async () => {
+    const { app } = build();
+    expect((await request(app).get('/api/v1/openapi.json')).body.openapi).toMatch(/^3\.1/);
+    const page = await request(app).get('/api/v1/docs/');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('Entrelinha API');
+  });
+});
 
 describe('contas', () => {
   it('cria conta, entra, sai e nunca devolve a senha', async () => {
@@ -214,7 +362,7 @@ describe('contas', () => {
     await agent.post('/api/v1/auth/logout').expect(204);
     expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
 
-    const login = await post(app, '/auth/login', { email: 'CLARICE@example.com', password: 'uma senha longa' });
+    const login = await post(app, '/auth/login', { email: 'CLARICE@example.com', password: 'Uma senha l0nga!' });
     expect(login.status).toBe(200);
     expect(login.headers['set-cookie']![0]).toMatch(/HttpOnly; SameSite=Lax/);
     const stored = await db.query('SELECT password_hash, token_hash FROM users, sessions');
@@ -230,6 +378,78 @@ describe('contas', () => {
     expect([wrong.status, wrong.body]).toEqual([401, unknown.body]);
     expect((await post(app, '/auth/register', person('Clarice'))).status).toBe(409);
     expect((await post(app, '/auth/register', { ...person('Ana'), password: 'curta' })).status).toBe(422);
+  });
+
+  it.each([
+    ['nome curto', { name: 'Al' }, 'name', 'Informe seu nome completo.'],
+    ['nome só com espaços', { name: '     ' }, 'name', 'Informe seu nome completo.'],
+    ['e-mail sem domínio', { email: 'clarice@' }, 'email', 'E-mail inválido.'],
+    ['sem e-mail', { email: undefined }, 'email', 'Informe seu e-mail.'],
+    ['senha curta', { password: 'Abc1!' }, 'password', 'Falta na senha: 10 caracteres.'],
+    ['senha sem variedade', { password: 'umasenhalonga' }, 'password', 'Falta na senha: letra maiúscula, número, caractere especial.'],
+    ['senha de 132 caracteres', { password: 'Aa1!'.repeat(33) }, 'password', 'Use até 128 caracteres.'],
+    ['sem senha', { password: undefined }, 'password', 'Informe uma senha.'],
+  ])('recusa cadastro com %s', async (_, change, path, message) => {
+    const res = await post(build().app, '/auth/register', { ...person('Clarice'), ...change });
+    expect([res.status, res.body.error.fields]).toEqual([422, [{ path, message }]]);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('pede a senha quando ela vem vazia, em vez de dizer que está errada', async () => {
+    const res = await post(build().app, '/auth/login', { email: 'clarice@example.com', password: '' });
+    expect([res.status, res.body.error.fields]).toEqual([422, [{ path: 'password', message: 'Informe sua senha.' }]]);
+  });
+
+  it('trata o mesmo e-mail com outra escrita como a mesma conta, mesmo em cadastros simultâneos', async () => {
+    const { app } = build();
+    const emails = ['clarice@example.com', ' Clarice@Example.com ', 'CLARICE@EXAMPLE.COM'];
+    const results = await Promise.all(emails.map((email) => post(app, '/auth/register', { ...person('Clarice'), email })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect((await db.query('SELECT email FROM users')).rows).toEqual([{ email: 'clarice@example.com' }]);
+  });
+
+  it('quem já tinha uma senha mais simples continua entrando', async () => {
+    await db.query('INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)', ['Ana Antiga', 'ana@example.com', await hashPassword('senha antiga')]);
+    expect((await post(build().app, '/auth/login', { email: 'ana@example.com', password: 'senha antiga' })).status).toBe(200);
+  });
+
+  it('não deixa ninguém se cadastrar como administrador', async () => {
+    const { app } = build();
+    const agent = request.agent(app);
+    const res = await agent.post('/api/v1/auth/register').send({ ...person('Clarice'), role: 'admin' });
+    expect(res.body.data.role).toBe('customer');
+    expect((await agent.get('/api/v1/admin/orders')).status).toBe(403);
+    expect((await request(app).get('/api/v1/admin/orders')).status).toBe(401);
+  });
+
+  it('sair encerra só a sessão daquele aparelho, e o cookie antigo deixa de valer', async () => {
+    const { app } = build();
+    const phone = await signUp(app, 'Clarice');
+    const login = await post(app, '/auth/login', { email: 'clarice@example.com', password: 'Uma senha l0nga!' });
+    const cookie = login.headers['set-cookie']![0]!.split(';')[0]!;
+    const me = async () => (await request(app).get('/api/v1/auth/me').set('Cookie', cookie)).body.data;
+    expect(await me()).toMatchObject({ name: 'Clarice Teste' });
+    await request(app).post('/api/v1/auth/logout').set('Cookie', cookie).expect(204);
+    expect(await me()).toBeNull();
+    expect((await phone.get('/api/v1/auth/me')).body.data).not.toBeNull();
+  });
+
+  it('não aceita sessão vencida nem token inventado', async () => {
+    const { app } = build();
+    const agent = await signUp(app, 'Clarice');
+    await db.query(`UPDATE sessions SET expires_at = now() - interval '1 second'`);
+    expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
+    expect((await agent.get('/api/v1/orders')).status).toBe(401);
+    const stolen = (await db.query('SELECT token_hash FROM sessions')).rows[0].token_hash;
+    for (const token of [stolen, `' OR 1=1 --`, '']) {
+      const res = await request(app).get('/api/v1/orders').set('Cookie', `entrelinha_session=${token}`);
+      expect(res.status, token).toBe(401);
+    }
+  });
+
+  it('com HTTPS, o cookie só trafega cifrado', async () => {
+    const res = await post(build({ COOKIE_SECURE: true }).app, '/auth/register', person('Clarice'));
+    expect(res.headers['set-cookie']![0]).toMatch(/; Secure/);
   });
 
   it('limita tentativas de login', async () => {
@@ -296,6 +516,47 @@ describe('autorização e histórico', () => {
   });
 });
 
+describe('envio', () => {
+  it('só avança em ordem, por administrador e em pedido pago', async () => {
+    const { app } = build();
+    const owner = await signUp(app, 'Clarice');
+    const staff = await signUp(app, 'Machado');
+    await db.query(`UPDATE users SET role = 'admin' WHERE email = 'machado@example.com'`);
+    const id = (await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data.id;
+    const path = `/api/v1/admin/orders/${id}/fulfillment`;
+
+    expect((await staff.post(path).send({ status: 'shipped' })).status).toBe(409); // ainda não foi pago
+    await owner.post(`/api/v1/orders/${id}/payments`);
+    const paid = await owner.post(`/api/v1/orders/${id}/simulate`).send({ action: 'approve' });
+    expect(paid.body.data.fulfillment).toMatchObject({ status: 'preparing', trackingCode: null });
+
+    expect((await request(app).post(path).send({ status: 'shipped' })).status).toBe(401);
+    expect((await owner.post(path).send({ status: 'shipped' })).status).toBe(403);
+    expect((await staff.post(path).send({ status: 'delivered' })).status).toBe(409);
+    expect((await staff.post(path).send({ status: 'shipped', trackingCode: '<b>' })).status).toBe(422);
+
+    // Dois cliques simultâneos: só um muda o pedido.
+    const clicks = await Promise.all([1, 2].map(() => staff.post(path).send({ status: 'shipped', trackingCode: 'aa123456789br' })));
+    expect(clicks.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await owner.get('/api/v1/orders?fulfillment=shipped')).body.data).toMatchObject([{ id, fulfillment: 'shipped' }]);
+    expect((await staff.post(path).send({ status: 'delivered' })).status).toBe(200);
+    const final = (await owner.get(`/api/v1/orders/${id}`)).body.data;
+    expect(final).toMatchObject({ status: 'paid', fulfillment: { status: 'delivered', trackingCode: 'AA123456789BR' } });
+    expect(final.fulfillment.deliveredAt).toBeTruthy();
+  });
+
+  it('mostra o endereço ao dono e ao administrador, não a quem só tem o link', async () => {
+    const { app } = build();
+    const owner = await signUp(app, 'Clarice');
+    const mine = (await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data;
+    expect(mine.recipient).toMatchObject({ name: 'Clarice Teste', address: { zip: '01310100', state: 'SP' } });
+    const guest = await createOrder(app);
+    for (const who of [request(app), owner]) {
+      expect((await who.get(`/api/v1/orders/${guest}`)).body.data.recipient).toBeNull();
+    }
+  });
+});
+
 describe('webhooks', () => {
   const sign = (raw: string, secret = WEBHOOK_SECRET, time = Math.floor(Date.now() / 1000)) =>
     `t=${time},v1=${createHmac('sha256', secret).update(`${time}.${raw}`).digest('hex')}`;
@@ -312,7 +573,7 @@ describe('webhooks', () => {
     await post(app, `/orders/${orderId}/payments`);
     const { rows } = await db.query('SELECT id, provider_id FROM payments WHERE order_id = $1', [orderId]);
     const event = (status: string, extra = {}, id = randomUUID()) => ({
-      id, type: 'payment.updated', data: { id: rows[0].provider_id, reference: rows[0].id, amount: 89.9, status, ...extra },
+      id, type: 'payment.updated', data: { id: rows[0].provider_id, reference: rows[0].id, amount: 102.8, status, ...extra },
     });
     const status = async () => (await request(app).get(`/api/v1/orders/${orderId}`)).body.data.status;
     return { event, status };

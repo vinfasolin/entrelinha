@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { migrate } from './db/migrate.js';
 import { createPool } from './db/pool.js';
+import { MelhorEnvio } from './modules/shipping/melhor-envio.js';
 import { JuntosSeFazGateway } from './modules/payments/juntosefaz-gateway.js';
 
 const env = loadEnv();
@@ -16,10 +17,20 @@ const gateway = new JuntosSeFazGateway({
   timeoutMs: env.GATEWAY_TIMEOUT_MS,
 });
 
+const carrier = env.MELHOR_ENVIO_TOKEN
+  ? new MelhorEnvio({
+      baseUrl: env.MELHOR_ENVIO_BASE_URL,
+      token: env.MELHOR_ENVIO_TOKEN,
+      contact: env.MELHOR_ENVIO_CONTACT,
+      originZip: env.SHIPPING_ORIGIN_ZIP,
+    })
+  : undefined;
+
 await migrate(db);
 const { app, payments } = createApp({
   db,
   gateway,
+  carrier,
   log,
   env,
   writesPerMinute: env.WRITES_PER_MINUTE,
@@ -28,7 +39,7 @@ const { app, payments } = createApp({
 
 const server = app.listen(env.PORT, (error) => {
   if (error) throw error;
-  log.info({ port: env.PORT, gateway: gateway.name }, 'API no ar');
+  log.info({ port: env.PORT, gateway: gateway.name, freight: carrier ? 'melhor-envio' : 'estimate' }, 'API no ar');
 });
 
 const expiration = setInterval(() => {

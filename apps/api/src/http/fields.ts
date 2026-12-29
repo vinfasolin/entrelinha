@@ -11,3 +11,9 @@ export const emailField = z
   .trim()
   .toLowerCase()
   .pipe(z.email('E-mail inválido.'));
+
+export const digits = (pattern: RegExp, message: string) =>
+  z
+    .string({ error: message })
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => pattern.test(v), message);

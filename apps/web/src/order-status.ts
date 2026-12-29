@@ -7,7 +7,11 @@ export interface OrderDescription {
   canPay: boolean;
 }
 
-export function describeOrder({ status, payment }: Order): OrderDescription {
+export function describeOrder({ status, payment, fulfillment }: Order): OrderDescription {
+  if (fulfillment?.status === 'delivered')
+    return { tone: 'success', title: 'Pedido entregue', text: 'Boa leitura, e bom uso.', canPay: false };
+  if (fulfillment?.status === 'shipped')
+    return { tone: 'success', title: 'Pedido a caminho', text: 'Suas peças saíram para entrega.', canPay: false };
   if (status === 'paid')
     return { tone: 'success', title: 'Pagamento aprovado', text: 'Pedido confirmado. Já vamos separar suas peças.', canPay: false };
   if (status === 'cancelled')

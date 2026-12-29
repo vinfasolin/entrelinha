@@ -18,12 +18,15 @@
           "200": {
             "description": "Configuração pública"
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/products": {
       "get": {
-        "summary": "Lista produtos",
+        "summary": "Lista, busca e ordena produtos",
         "parameters": [
           {
             "name": "category",
@@ -33,6 +36,28 @@
                 "vestuario",
                 "acessorios"
               ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Busca em nome, descrição e composição, sem diferenciar acentos",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "featured",
+                "price_asc",
+                "price_desc",
+                "name"
+              ],
+              "default": "featured"
             }
           }
         ],
@@ -65,7 +90,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Catálogo"
+        ]
       }
     },
     "/products/{slug}": {
@@ -107,6 +135,144 @@
               }
             }
           }
+        },
+        "tags": [
+          "Catálogo"
+        ]
+      }
+    },
+    "/shipping/address/{zip}": {
+      "get": {
+        "tags": [
+          "Entrega"
+        ],
+        "summary": "Busca o endereço pelo CEP",
+        "parameters": [
+          {
+            "name": "zip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "01310100"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endereço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Address"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "zip_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CEP inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "address_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shipping/quote": {
+      "get": {
+        "tags": [
+          "Entrega"
+        ],
+        "summary": "Calcula o frete",
+        "parameters": [
+          {
+            "name": "zip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "01310100"
+          },
+          {
+            "name": "items",
+            "in": "query",
+            "required": true,
+            "description": "variante:quantidade, separados por vírgula",
+            "schema": {
+              "type": "string"
+            },
+            "example": "1:2,4:1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opções de entrega",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShippingOption"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -128,6 +294,17 @@
                 "paid",
                 "cancelled",
                 "expired"
+              ]
+            }
+          },
+          {
+            "name": "fulfillment",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "preparing",
+                "shipped",
+                "delivered"
               ]
             }
           },
@@ -204,7 +381,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       },
       "post": {
         "summary": "Cria o pedido e reserva o estoque",
@@ -290,7 +470,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}": {
@@ -333,7 +516,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}/payments": {
@@ -379,7 +565,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       },
       "post": {
         "summary": "Gera o Pix ou devolve o que já está ativo",
@@ -455,7 +644,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/orders/{id}/cancel": {
@@ -498,7 +690,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}/simulate": {
@@ -563,7 +758,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/auth/register": {
@@ -590,7 +788,8 @@
                   "password": {
                     "type": "string",
                     "minLength": 10,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Pelo menos uma letra maiúscula, uma minúscula, um número e um caractere especial."
                   }
                 }
               }
@@ -643,7 +842,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/login": {
@@ -697,6 +899,16 @@
               }
             }
           },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Limite de tentativas",
             "content": {
@@ -707,7 +919,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/logout": {
@@ -717,7 +932,10 @@
           "204": {
             "description": "Sessão encerrada"
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/me": {
@@ -746,7 +964,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/admin/orders": {
@@ -767,6 +988,17 @@
                 "paid",
                 "cancelled",
                 "expired"
+              ]
+            }
+          },
+          {
+            "name": "fulfillment",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "preparing",
+                "shipped",
+                "delivered"
               ]
             }
           },
@@ -843,7 +1075,137 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Administração"
+        ]
+      }
+    },
+    "/admin/orders/{id}/fulfillment": {
+      "post": {
+        "summary": "Marca o pedido como enviado ou entregue (administrador)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "shipped"
+                      },
+                      "trackingCode": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "delivered"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envio atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pedido não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Administração"
+        ]
       }
     },
     "/webhooks/payments": {
@@ -925,7 +1287,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     }
   },
@@ -958,11 +1323,22 @@
           "priceCents": {
             "type": "integer"
           },
-          "illustration": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string"
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "thumbUrl": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "variants": {
             "type": "array",
@@ -1017,7 +1393,8 @@
               "street",
               "number",
               "city",
-              "state"
+              "state",
+              "district"
             ],
             "properties": {
               "zip": {
@@ -1036,6 +1413,9 @@
                 "type": "string"
               },
               "state": {
+                "type": "string"
+              },
+              "district": {
                 "type": "string"
               }
             }
@@ -1057,6 +1437,18 @@
                 }
               }
             }
+          },
+          "delivery": {
+            "enum": [
+              "economy",
+              "express"
+            ],
+            "default": "economy",
+            "description": "O valor do frete é calculado pela API"
+          },
+          "expectedShippingCents": {
+            "type": "integer",
+            "description": "Frete mostrado na tela. Se mudou, responde 409 shipping_changed"
           }
         }
       },
@@ -1075,7 +1467,8 @@
             ]
           },
           "totalCents": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Inclui o frete"
           },
           "expiresAt": {
             "type": "string"
@@ -1137,6 +1530,103 @@
                   "failed",
                   "cancelled",
                   "expired"
+                ]
+              }
+            }
+          },
+          "fulfillment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Nulo enquanto o pedido não está pago",
+            "properties": {
+              "status": {
+                "enum": [
+                  "preparing",
+                  "shipped",
+                  "delivered"
+                ]
+              },
+              "trackingCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shippedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deliveredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "recipient": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Só para o dono com conta e para administradores",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "address": {
+                "type": "object",
+                "required": [
+                  "zip",
+                  "street",
+                  "number",
+                  "city",
+                  "state"
+                ],
+                "properties": {
+                  "zip": {
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "string"
+                  },
+                  "complement": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "enum": [
+                  "economy",
+                  "express",
+                  null
+                ]
+              },
+              "priceCents": {
+                "type": "integer"
+              },
+              "days": {
+                "type": [
+                  "integer",
+                  "null"
                 ]
               }
             }
@@ -1218,6 +1708,14 @@
           },
           "firstItem": {
             "type": "string"
+          },
+          "fulfillment": {
+            "enum": [
+              "preparing",
+              "shipped",
+              "delivered",
+              null
+            ]
           }
         }
       },
@@ -1308,6 +1806,54 @@
             }
           }
         }
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "zip": {
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "ShippingOption": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "enum": [
+              "economy",
+              "express"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Dias úteis"
+          },
+          "source": {
+            "enum": [
+              "melhor-envio",
+              "estimate"
+            ],
+            "description": "estimate: tabela da loja, quando a transportadora não responde ou não está configurada"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -1317,5 +1863,28 @@
         "name": "entrelinha_session"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Catálogo"
+    },
+    {
+      "name": "Entrega"
+    },
+    {
+      "name": "Pedidos"
+    },
+    {
+      "name": "Pagamentos"
+    },
+    {
+      "name": "Conta"
+    },
+    {
+      "name": "Administração"
+    },
+    {
+      "name": "Webhooks"
+    }
+  ]
 }

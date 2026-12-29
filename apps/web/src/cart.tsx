@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { ShippingOption } from './api';
 
 export interface CartItem {
   variantId: number; slug: string; name: string; size: string; priceCents: number; quantity: number; stock: number;
-  illustration: string; color: string;
+  photo: string;
 }
 export const MAX_PER_ITEM = 10;
 
@@ -26,11 +27,28 @@ function load(): CartItem[] {
   }
 }
 
+/** O CEP e o tipo de entrega valem para a loja toda: peça, sacola e pagamento. */
+interface Delivery { zip: string; service: ShippingOption['service'] }
+const DELIVERY_KEY = 'entrelinha:entrega';
+function loadDelivery(): Delivery {
+  try {
+    const { zip, service } = JSON.parse(localStorage.getItem(DELIVERY_KEY) ?? '{}');
+    return { zip: /^\d{8}$/.test(zip) ? zip : '', service: service === 'express' ? 'express' : 'economy' };
+  } catch {
+    return { zip: '', service: 'economy' };
+  }
+}
+
 interface Cart {
   items: CartItem[];
   add: (item: CartItem) => void;
   setQuantity: (variantId: number, quantity: number) => void;
   clear: () => void;
+  delivery: Delivery;
+  setDelivery: (change: Partial<Delivery>) => void;
+  /** Janela da sacola, aberta por cima da página atual. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
 }
 const CartContext = createContext<Cart | null>(null);
 
@@ -39,6 +57,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(items));
   }, [items]);
+  const [delivery, setDelivery] = useState(loadDelivery);
+  useEffect(() => {
+    localStorage.setItem(DELIVERY_KEY, JSON.stringify(delivery));
+  }, [delivery]);
+  const [open, setOpen] = useState(false);
   return (
     <CartContext
       value={{
@@ -47,6 +70,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setQuantity: (id, quantity) =>
           setItems((all) => all.flatMap((i) => (i.variantId !== id ? [i] : quantity > 0 ? [{ ...i, quantity }] : []))),
         clear: () => setItems([]),
+        delivery,
+        setDelivery: (change) => setDelivery((current) => ({ ...current, ...change })),
+        open,
+        setOpen,
       }}
     >
       {children}

@@ -14,6 +14,8 @@ Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. P
 
 ## Como executar
 
+Os comandos estão em Bash. No Windows, use o Git Bash.
+
 ### Tudo com Docker
 
 ```bash
@@ -292,5 +294,5 @@ Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. 
 
 - **Ferramenta:** Claude Code (Anthropic).
 - **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop e celular emulado.
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
 - **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._

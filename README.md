@@ -56,7 +56,7 @@ npm run db:up
 npm test
 ```
 
-Os testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+Os testes unitários da API ficam em `apps/api/test/unit` (senha, estados do pagamento, CEP e frete, assinatura do webhook e configuração) e não precisam de banco. Os demais testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
 
 #### UI e UX com Playwright
 
@@ -71,10 +71,11 @@ npm run test:e2e
 | Arquivo | O que verifica |
 |---|---|
 | `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
+| `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
-Os dois primeiros rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
+Os três primeiros rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
 
 ```bash
 npx playwright show-report

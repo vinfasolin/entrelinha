@@ -2,11 +2,14 @@
 
 Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo, sacola, checkout com Pix em ambiente de testes, acompanhamento do pedido, contas com histórico e área administrativa. A marca e os produtos são fictícios.
 
+Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md).
+
 ## Tecnologias
 
 | Camada | Escolha | Motivo |
 |---|---|---|
 | API | Node.js 22, Express 5, TypeScript, Zod | Contratos tipados e validação na borda |
+| API alternativa | Rust, axum, sqlx | Comparação de desempenho |
 | Banco | PostgreSQL 17, SQL direto com `pg` | Transações, locks e constraints ficam explícitos |
 | Web | React 19, Vite | SPA separada, que consome só a própria API |
 | Testes | Vitest, Supertest, Testing Library, Playwright, axe | Da regra de negócio à tela, contra um PostgreSQL real |
@@ -22,6 +25,12 @@ docker compose --profile full up -d --build
 ```
 
 Sobe banco, sandbox de pagamento, API e loja. Loja em http://localhost:8088. As migrações e o catálogo são aplicados quando a API inicia.
+
+Para usar a API em Rust no lugar da de Node, sem mudar mais nada:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.rust.yml --profile full up -d --build
+```
 
 ### Desenvolvimento
 
@@ -53,12 +62,13 @@ Com a loja no Docker, o comando também funciona, porque usa o banco publicado e
 
 ```bash
 npm run db:up
-npm test
+npm test                          # API em Node e frontend
+sh apps/api-rust/cargo.sh test    # API em Rust, sem precisar instalar Rust
 ```
 
 Os testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
 
-Os testes de ponta a ponta usam a loja completa rodando no Docker e criam contas e pedidos nela:
+Os testes de ponta a ponta usam a loja completa rodando no Docker, com qualquer uma das duas APIs, e criam contas e pedidos nela:
 
 ```bash
 npx playwright install chromium webkit
@@ -163,12 +173,14 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 ## Decisões de arquitetura
 
 ```
-apps/api           API
+apps/api           API em Node.js
+apps/api-rust      a mesma API em Rust
 apps/sandbox       simulação local do gateway
 apps/web           loja
-contract/          OpenAPI, servido pela API
-database/          migrações, aplicadas quando a API inicia
+contract/          OpenAPI, servido pelas duas APIs
+database/          migrações, aplicadas pelas duas APIs
 e2e/               testes no navegador
+benchmark/         comparação de desempenho e de respostas
 ```
 
 - **Sandbox como serviço, e não como classe dentro da API**: rede, autenticação, timeout e respostas inválidas são exercitados de verdade.
@@ -242,6 +254,6 @@ Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. 
 ## Uso de inteligência artificial
 
 - **Ferramenta:** Claude Code (Anthropic).
-- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop e celular emulado.
+- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código das duas APIs e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, comparação automática das respostas das duas APIs e testes de ponta a ponta no navegador, em desktop e celular emulado.
 - **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._

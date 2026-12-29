@@ -26,10 +26,23 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # A loja completa, no navegador.
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh apps/api-rust/cargo.sh test --locked
+
+  # A loja completa, no navegador, com cada uma das APIs.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: node, files: docker-compose.yml }
+          - { api: rust, files: "docker-compose.yml:docker-compose.rust.yml" }
     env:
+      COMPOSE_FILE: ${{ matrix.files }}
       LOGINS_PER_MINUTE: 1000
       WRITES_PER_MINUTE: 10000
     steps:
@@ -43,4 +56,4 @@ jobs:
       - run: npm run test:e2e
       - if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: e2e, path: test-results }
+        with: { name: "e2e-${{ matrix.api }}", path: test-results }

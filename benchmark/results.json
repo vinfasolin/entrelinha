@@ -1,0 +1,254 @@
+{
+  "date": "2026-12-28T22:55:08.727Z",
+  "seconds": 10,
+  "repeats": 3,
+  "connections": 64,
+  "results": [
+    {
+      "setup": "1 CPU",
+      "scenario": "Sem banco (GET /config)",
+      "node": {
+        "rps": 2195,
+        "p50": 24.84,
+        "p99": 74.4,
+        "apiCpu": 1.01,
+        "dbCpu": 0.03,
+        "errors": 0,
+        "range": [
+          2138,
+          2252
+        ]
+      },
+      "rust": {
+        "rps": 12214,
+        "p50": 5.1,
+        "p99": 9.32,
+        "apiCpu": 1,
+        "dbCpu": 0.02,
+        "errors": 0,
+        "range": [
+          9808,
+          12239
+        ]
+      }
+    },
+    {
+      "setup": "1 CPU",
+      "scenario": "Catálogo (GET /products)",
+      "node": {
+        "rps": 960,
+        "p50": 59.76,
+        "p99": 150.75,
+        "apiCpu": 1.01,
+        "dbCpu": 0.69,
+        "errors": 0,
+        "range": [
+          893,
+          968
+        ]
+      },
+      "rust": {
+        "rps": 2557,
+        "p50": 23.85,
+        "p99": 47.46,
+        "apiCpu": 1,
+        "dbCpu": 0.94,
+        "errors": 0,
+        "range": [
+          2512,
+          2569
+        ]
+      }
+    },
+    {
+      "setup": "1 CPU",
+      "scenario": "Consulta de pedido (GET /orders/:id)",
+      "node": {
+        "rps": 998,
+        "p50": 57.42,
+        "p99": 138.2,
+        "apiCpu": 1.01,
+        "dbCpu": 0.67,
+        "errors": 0,
+        "range": [
+          922,
+          1008
+        ]
+      },
+      "rust": {
+        "rps": 3289,
+        "p50": 18.4,
+        "p99": 33.44,
+        "apiCpu": 1,
+        "dbCpu": 1.1,
+        "errors": 0,
+        "range": [
+          3255,
+          3438
+        ]
+      }
+    },
+    {
+      "setup": "1 CPU",
+      "scenario": "Criação de pedido (POST /orders)",
+      "node": {
+        "rps": 306,
+        "p50": 196.57,
+        "p99": 377.96,
+        "apiCpu": 1.01,
+        "dbCpu": 0.94,
+        "errors": 0,
+        "range": [
+          279,
+          329
+        ]
+      },
+      "rust": {
+        "rps": 856,
+        "p50": 69.39,
+        "p99": 136.82,
+        "apiCpu": 0.96,
+        "dbCpu": 1.67,
+        "errors": 0,
+        "range": [
+          856,
+          906
+        ]
+      }
+    },
+    {
+      "setup": "4 CPUs",
+      "scenario": "Sem banco (GET /config)",
+      "node": {
+        "rps": 4105,
+        "p50": 13.58,
+        "p99": 61.16,
+        "apiCpu": 3.99,
+        "dbCpu": 0.04,
+        "errors": 0,
+        "range": [
+          3932,
+          4541
+        ]
+      },
+      "rust": {
+        "rps": 9858,
+        "p50": 6.39,
+        "p99": 13.19,
+        "apiCpu": 2.53,
+        "dbCpu": 0.03,
+        "errors": 0,
+        "range": [
+          9466,
+          10665
+        ]
+      }
+    },
+    {
+      "setup": "4 CPUs",
+      "scenario": "Catálogo (GET /products)",
+      "node": {
+        "rps": 1727,
+        "p50": 32.77,
+        "p99": 91.23,
+        "apiCpu": 3.89,
+        "dbCpu": 2.32,
+        "errors": 0,
+        "range": [
+          1580,
+          1753
+        ]
+      },
+      "rust": {
+        "rps": 4348,
+        "p50": 13.23,
+        "p99": 29.48,
+        "apiCpu": 3.06,
+        "dbCpu": 2.76,
+        "errors": 0,
+        "range": [
+          4281,
+          4793
+        ]
+      }
+    },
+    {
+      "setup": "4 CPUs",
+      "scenario": "Consulta de pedido (GET /orders/:id)",
+      "node": {
+        "rps": 1887,
+        "p50": 30.87,
+        "p99": 79.69,
+        "apiCpu": 3.93,
+        "dbCpu": 2.39,
+        "errors": 0,
+        "range": [
+          1859,
+          1958
+        ]
+      },
+      "rust": {
+        "rps": 5961,
+        "p50": 10.16,
+        "p99": 22.19,
+        "apiCpu": 2.73,
+        "dbCpu": 2.9,
+        "errors": 0,
+        "range": [
+          5915,
+          6294
+        ]
+      }
+    },
+    {
+      "setup": "4 CPUs",
+      "scenario": "Criação de pedido (POST /orders)",
+      "node": {
+        "rps": 514,
+        "p50": 114.88,
+        "p99": 255.71,
+        "apiCpu": 3.34,
+        "dbCpu": 2.36,
+        "errors": 0,
+        "range": [
+          507,
+          532
+        ]
+      },
+      "rust": {
+        "rps": 1079,
+        "p50": 55.87,
+        "p99": 106.24,
+        "apiCpu": 1.73,
+        "dbCpu": 2.76,
+        "errors": 0,
+        "range": [
+          1062,
+          1084
+        ]
+      }
+    }
+  ],
+  "memory": {
+    "1 CPU node": {
+      "idle": 27,
+      "peak": 57
+    },
+    "1 CPU rust": {
+      "idle": 4,
+      "peak": 8
+    },
+    "4 CPUs node": {
+      "idle": 118,
+      "peak": 245
+    },
+    "4 CPUs rust": {
+      "idle": 4,
+      "peak": 9
+    }
+  },
+  "purchaseMs": {
+    "node": 256.1,
+    "rust": 242.5
+  }
+}

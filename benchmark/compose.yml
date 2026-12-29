@@ -1,0 +1,59 @@
+name: entrelinha-bench
+
+# CPUs fixas por serviço, para que um não roube tempo do outro.
+x-api: &api
+  cpuset: ${API_CPUS:-2}
+  mem_limit: 512m
+  environment: &env
+    DATABASE_URL: postgres://bench:bench@db:5432/bench
+    PORT: 3333
+    LOG_LEVEL: warn
+    ORDER_TTL_MINUTES: 600
+    GATEWAY_BASE_URL: http://sandbox:4010/gateway/api/v1
+    GATEWAY_TOKEN: bench
+    ENABLE_PAYMENT_SIMULATION: "true"
+    WRITES_PER_MINUTE: 100000000
+    LOGINS_PER_MINUTE: 100000000
+    WEBHOOK_SECRET: segredo_do_benchmark
+    DB_POOL: ${DB_POOL:-10}
+    WORKERS: ${WORKERS:-1}
+  depends_on:
+    db: { condition: service_healthy }
+    sandbox: { condition: service_healthy }
+
+services:
+  db:
+    image: postgres:17-alpine
+    cpuset: "4-6"
+    environment: { POSTGRES_USER: bench, POSTGRES_PASSWORD: bench, POSTGRES_DB: bench }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bench"]
+      interval: 2s
+      retries: 30
+
+  sandbox:
+    build: { context: .., dockerfile: apps/sandbox/Dockerfile }
+    cpuset: "7"
+    environment: { SANDBOX_TOKEN: bench, SLOW_MS: 200 }
+    volumes: ["./sandbox-server.mjs:/app/apps/sandbox/src/bench.mjs:ro"]
+    command: ["node", "apps/sandbox/src/bench.mjs"]
+
+  node:
+    <<: *api
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    volumes: ["./node-server.mjs:/app/apps/api/bench.mjs:ro"]
+    command: ["node", "apps/api/bench.mjs"]
+    healthcheck: { disable: true }
+    ports: ["127.0.0.1:3401:3333"]
+
+  rust:
+    <<: *api
+    build: { context: .., dockerfile: apps/api-rust/Dockerfile }
+    healthcheck: { disable: true }
+    ports: ["127.0.0.1:3402:3333"]
+
+  wrk:
+    profiles: [tools]
+    build: wrk
+    cpuset: "7"
+    volumes: ["./wrk:/wrk:ro"]

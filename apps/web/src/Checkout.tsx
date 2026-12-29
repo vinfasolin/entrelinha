@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAccount } from './account';
-import { api, ApiError, money } from './api';
+import { api, ApiError, money, type ShippingOption } from './api';
 import { MAX_PER_ITEM, total, useCart } from './cart';
 import { EMPTY, FIELDS, STATES, toPayload, validate, type Errors, type Path } from './checkout-form';
 import { Field } from './Field';
 import { formatPhone, formatZip } from './format';
 import { Illustration } from './Illustration';
-import { useTitle } from './ui';
+import { Failure, useTitle } from './ui';
+import { useAddress, useQuote } from './useDelivery';
 
 const FORMAT: Partial<Record<Path, (value: string) => string>> = { 'customer.phone': formatPhone, 'shipping.zip': formatZip };
 
@@ -22,6 +23,24 @@ export function Checkout() {
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState('');
   const [sending, setSending] = useState(false);
+
+  const [delivery, setDelivery] = useState<ShippingOption['service']>('economy');
+  const zip = values['shipping.zip'].replace(/\D/g, '');
+  const addressMessage = useAddress(zip, (a) => {
+    setValues((v) => ({
+      ...v,
+      // CEP geral de cidade vem sem rua nem bairro: mantém o que a pessoa digitou.
+      'shipping.street': a.street || v['shipping.street'], 'shipping.district': a.district || v['shipping.district'],
+      'shipping.city': a.city, 'shipping.state': a.state,
+    }));
+    setErrors((e) => ({
+      ...e, 'shipping.city': undefined, 'shipping.state': undefined,
+      ...(a.street && { 'shipping.street': undefined }), ...(a.district && { 'shipping.district': undefined }),
+    }));
+  });
+  const quote = useQuote(zip, items);
+  const chosen = quote.options?.find((o) => o.service === delivery);
+  const amount = total(items) + (chosen?.priceCents ?? 0);
 
   const { user } = useAccount();
   useEffect(() => {
@@ -42,8 +61,10 @@ export function Checkout() {
     const found = validate(values);
     showErrors(found);
     if (Object.keys(found).length) return;
+    // A pessoa precisa ver o valor do frete antes de pagar.
+    if (!chosen) return setFailure('Aguarde o cálculo do frete para continuar.');
 
-    const payload = toPayload(values, items.map(({ variantId, quantity }) => ({ variantId, quantity })));
+    const payload = toPayload(values, items.map(({ variantId, quantity }) => ({ variantId, quantity })), delivery);
     const body = JSON.stringify(payload);
     if (attempt.current.body !== body) attempt.current = { body, key: crypto.randomUUID() };
     setSending(true);
@@ -68,6 +89,7 @@ export function Checkout() {
   const field = ({ path, ...input }: (typeof FIELDS)[number]) => (
     <Field
       key={path} {...input} name={path} value={values[path]} error={errors[path]}
+      hint={path === 'shipping.zip' ? addressMessage : undefined}
       options={path === 'shipping.state' ? STATES : undefined}
       onChange={(e) => {
         setValues({ ...values, [path]: FORMAT[path]?.(e.target.value) ?? e.target.value });
@@ -96,8 +118,9 @@ export function Checkout() {
             ))}
           </ul>
           <dl className="totals">
-            <div><dt>Entrega</dt><dd>Grátis</dd></div>
-            <div className="total"><dt>Total</dt><dd>{money(total(items))}</dd></div>
+            <div><dt>Peças</dt><dd>{money(total(items))}</dd></div>
+            <div><dt>Entrega</dt><dd>{chosen ? money(chosen.priceCents) : 'Informe o CEP'}</dd></div>
+            <div className="total"><dt>Total</dt><dd>{money(amount)}</dd></div>
           </dl>
         </section>
         <form ref={form} onSubmit={submit} noValidate>
@@ -110,10 +133,22 @@ export function Checkout() {
             <legend>Entrega</legend>
             {FIELDS.slice(3).map(field)}
           </fieldset>
+          <fieldset disabled={sending} className="delivery">
+            <legend>Frete</legend>
+            {quote.options?.map((o) => (
+              <label key={o.service}>
+                <input type="radio" name="delivery" checked={delivery === o.service} onChange={() => setDelivery(o.service)} />
+                <span>{o.name}<small>Até {o.days} {o.days === 1 ? 'dia útil' : 'dias úteis'}</small></span>
+                <strong>{money(o.priceCents)}</strong>
+              </label>
+            ))}
+            {quote.error && <Failure message={quote.error.message} retry={quote.retry} />}
+            {!quote.options && !quote.error && <p className="hint">{zip.length === 8 ? 'Calculando o frete…' : 'Informe o CEP para ver as opções.'}</p>}
+          </fieldset>
           {failure && <div className="notice error" role="alert"><p>{failure}</p></div>}
           <div className="pay">
             <button className="button" disabled={sending}>
-              {sending ? 'Gerando o Pix…' : `Pagar ${money(total(items))} com Pix`}
+              {sending ? 'Gerando o Pix…' : `Pagar ${money(amount)} com Pix`}
             </button>
             <p className="hint">Ambiente de testes: nenhum valor é cobrado. Use dados fictícios.</p>
           </div>

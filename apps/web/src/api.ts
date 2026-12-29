@@ -9,6 +9,7 @@ export interface Order {
   status: 'awaiting_payment' | 'paid' | 'cancelled' | 'expired';
   totalCents: number; expiresAt: string; createdAt: string; customerEmail: string;
   items: { productName: string; size: string; unitPriceCents: number; quantity: number }[];
+  delivery: { service: ShippingOption['service'] | null; priceCents: number; days: number | null };
   fulfillment: { status: Fulfillment; trackingCode: string | null; shippedAt: string | null; deliveredAt: string | null } | null;
   /** Nulo para quem tem apenas o link do pedido. */
   recipient: { name: string; address: OrderPayload['shipping'] } | null;
@@ -27,9 +28,12 @@ export interface Transaction {
   id: string; status: string; provider: string; amountCents: number; createdAt: string;
   events: { from: string | null; to: string; source: string; createdAt: string }[];
 }
+export interface Address { zip: string; street: string; district: string; city: string; state: string }
+export interface ShippingOption { service: 'economy' | 'express'; name: string; priceCents: number; days: number }
 export interface OrderPayload {
   customer: { name: string; email: string; phone: string };
-  shipping: { zip: string; street: string; number: string; complement: string; city: string; state: string };
+  shipping: { zip: string; street: string; number: string; complement: string; district: string; city: string; state: string };
+  delivery: ShippingOption['service'];
   items: { variantId: number; quantity: number }[];
 }
 
@@ -76,6 +80,8 @@ export const api = {
   config: () => call<{ gateway: string; simulationEnabled: boolean }>('/config'),
   products: (query = '') => call<Product[]>(`/products${query && `?${query}`}`),
   product: (slug: string) => call<Product>(`/products/${encodeURIComponent(slug)}`),
+  address: (zip: string) => call<Address>(`/shipping/address/${zip}`),
+  quote: (zip: string, items: string) => call<ShippingOption[]>(`/shipping/quote?${new URLSearchParams({ zip, items })}`),
   order: (id: string) => call<Order>(`/orders/${encodeURIComponent(id)}`),
   createOrder: (payload: OrderPayload, key: string) => post<Order>('/orders', payload, { 'Idempotency-Key': key }),
   pay: (id: string) => post<Order>(`/orders/${id}/payments`),

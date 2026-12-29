@@ -19,6 +19,7 @@ let calls: { route: string; body: any; key: string | null }[];
 const order = (status: string, payment: string | null) => ({
   id: 'p1', status, totalCents: 8990, createdAt: '2026-12-28T12:00:00.000Z', expiresAt: '2026-12-28T12:15:00.000Z',
   customerEmail: 'c•••@example.com', items: [{ productName: 'Camiseta', size: 'M', unitPriceCents: 8990, quantity: 1 }],
+  delivery: { service: 'economy', priceCents: 1290, days: 4 }, fulfillment: null, recipient: null,
   payment: payment && { id: 't1', provider: 'sandbox-local', amountCents: 8990, pixCode: 'PIX-DE-TESTE', status: payment },
 });
 const shipped = (status: string, trackingCode: string | null = null) => ({
@@ -35,6 +36,15 @@ beforeEach(() => {
   replies = {
     'GET /auth/me': { body: { data: null } },
     'GET /config': { body: { data: { gateway: 'sandbox-local', simulationEnabled: true } } },
+    'GET /shipping/address/01310100': {
+      body: { data: { zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' } },
+    },
+    'GET /shipping/quote?zip=01310100&items=1%3A1': {
+      body: { data: [
+        { service: 'economy', name: 'Econômica', priceCents: 1290, days: 4 },
+        { service: 'express', name: 'Expressa', priceCents: 1990, days: 1 },
+      ] },
+    },
     'GET /orders/p1/payments': { body: { data: [] } },
   };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -77,15 +87,13 @@ const fillBag = () =>
   localStorage.setItem('entrelinha:sacola', JSON.stringify([
     { variantId: 1, slug: 'camiseta', name: 'Camiseta', size: 'M', priceCents: 8990, quantity: 1, stock: 3, illustration: 'tee', color: '#d6404b' },
   ]));
+/** Rua, bairro, cidade e UF chegam pelo CEP. */
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  const data: Record<string, string> = {
-    'Nome completo': 'Clarice Teste', 'E-mail': 'clarice@example.com', 'Telefone com DDD': '11912345678', CEP: '01310100',
-    Rua: 'Av. Paulista', Número: '1000', Cidade: 'São Paulo', UF: 'SP',
+  const data = {
+    'Nome completo': 'Clarice Teste', 'E-mail': 'clarice@example.com', 'Telefone com DDD': '11912345678', CEP: '01310100', Número: '1000',
   };
-  for (const [label, value] of Object.entries(data)) {
-    if (label === 'UF') await user.selectOptions(screen.getByLabelText(label), value);
-    else await user.type(screen.getByLabelText(label), value);
-  }
+  for (const [label, value] of Object.entries(data)) await user.type(screen.getByLabelText(label), value);
+  await screen.findByLabelText(/Econômica/);
 }
 
 describe('catálogo', () => {
@@ -112,6 +120,28 @@ describe('catálogo', () => {
 });
 
 describe('checkout', () => {
+  it('preenche o endereço pelo CEP e soma o frete escolhido', async () => {
+    fillBag();
+    show('/sacola');
+    await fillForm(userEvent.setup());
+    expect((screen.getByLabelText('Rua') as HTMLInputElement).value).toBe('Avenida Paulista');
+    expect((screen.getByLabelText('UF') as HTMLSelectElement).value).toBe('SP');
+    expect(screen.getByRole('button', { name: /Pagar R\$\s102,80/ })).toBeTruthy();
+    await userEvent.click(screen.getByLabelText(/Expressa/));
+    expect(screen.getByRole('button', { name: /Pagar R\$\s109,80/ })).toBeTruthy();
+    await expectAccessible();
+  });
+
+  it('deixa preencher à mão quando a busca do CEP falha', async () => {
+    fillBag();
+    replies['GET /shipping/address/01310100'] = { status: 502, body: { error: { message: 'Preencha os campos.' } } };
+    show('/sacola');
+    await userEvent.type(screen.getByLabelText('CEP'), '01310100');
+    expect(await screen.findByText('Preencha os campos.')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Rua'), 'Avenida Paulista');
+    expect((screen.getByLabelText('Rua') as HTMLInputElement).value).toBe('Avenida Paulista');
+  });
+
   it('aponta os campos vazios, foca o primeiro e não envia', async () => {
     fillBag();
     show('/sacola');

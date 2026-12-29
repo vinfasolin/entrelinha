@@ -125,7 +125,11 @@ function OrderDetail({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        <dl className="totals"><div className="total"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div></dl>
+        <dl className="totals">
+          <div><dt>Entrega{order.delivery.service && ` ${order.delivery.service === 'express' ? 'expressa' : 'econômica'}`}</dt><dd>{order.delivery.priceCents ? money(order.delivery.priceCents) : 'Grátis'}</dd></div>
+          <div className="total"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div>
+        </dl>
+        {!!order.delivery.days && <p className="hint">Prazo: até {order.delivery.days} {order.delivery.days === 1 ? 'dia útil' : 'dias úteis'} após o pagamento.</p>}
         {order.recipient && <Recipient {...order.recipient} />}
       </section>
     </div>
@@ -154,6 +158,7 @@ function Recipient({ name, address: a }: NonNullable<Order['recipient']>) {
     <address className="recipient">
       <strong>Entregar para {name}</strong>
       <span>{a.street}, {a.number}{a.complement && `, ${a.complement}`}</span>
+      {a.district && <span>{a.district}</span>}
       <span>{a.city}, {a.state}, CEP {formatZip(a.zip)}</span>
     </address>
   );

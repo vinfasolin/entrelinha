@@ -22,7 +22,7 @@ export function Field({ name, label, error, hint, options, ...input }: Props) {
           {options.map((o) => <option key={o}>{o}</option>)}
         </select>
       ) : <input {...input} {...common} />}
-      {hint && !error && <p id={`${name}-dica`} className="hint">{hint}</p>}
+      {hint && !error && <p id={`${name}-dica`} className="hint" role="status">{hint}</p>}
       {error && <p id={`${name}-erro`} className="field-error">{error}</p>}
     </div>
   );

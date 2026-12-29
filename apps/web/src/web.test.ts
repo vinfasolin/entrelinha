@@ -18,10 +18,10 @@ describe('sacola', () => {
 
 describe('formulário', () => {
   it('aponta todos os obrigatórios e aceita dados formatados', () => {
-    expect(Object.keys(validate(EMPTY))).toHaveLength(8);
+    expect(Object.keys(validate(EMPTY))).toHaveLength(9);
     expect(validate({
       ...EMPTY, 'customer.name': 'Clarice', 'customer.email': 'c@example.com', 'customer.phone': '(11) 91234-5678',
-      'shipping.zip': '01310-100', 'shipping.street': 'Rua A', 'shipping.number': '1', 'shipping.city': 'SP', 'shipping.state': 'sp',
+      'shipping.zip': '01310-100', 'shipping.street': 'Rua A', 'shipping.number': '1', 'shipping.district': 'Bela Vista', 'shipping.city': 'SP', 'shipping.state': 'sp',
     })).toEqual({});
   });
 });

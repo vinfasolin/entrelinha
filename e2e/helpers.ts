@@ -31,12 +31,16 @@ export async function fillCheckout(page: Page, email = 'clarice@example.com') {
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Telefone com DDD').pressSequentially('11912345678');
   await expect(page.getByLabel('Telefone com DDD')).toHaveValue('(11) 91234-5678');
+  // O serviço de CEP é externo: aqui a resposta é fixa, para o teste não depender dele.
+  await page.route('**/api/v1/shipping/address/*', (route) =>
+    route.fulfill({ json: { data: { zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' } } }),
+  );
   await page.getByLabel('CEP').pressSequentially('01310100');
   await expect(page.getByLabel('CEP')).toHaveValue('01310-100');
-  await page.getByLabel('Rua').fill('Avenida Paulista');
+  await expect(page.getByLabel('Rua')).toHaveValue('Avenida Paulista');
+  await expect(page.getByLabel('UF')).toHaveValue('SP');
   await page.getByLabel('Número', { exact: true }).fill('1000');
-  await page.getByLabel('Cidade').fill('São Paulo');
-  await page.getByLabel('UF').selectOption('SP');
+  await expect(page.getByRole('radio', { name: /Econômica/ })).toBeChecked();
 }
 
 export async function buy(page: Page) {

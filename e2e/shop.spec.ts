@@ -80,6 +80,17 @@ test('formulário aponta os erros e leva ao primeiro', async ({ page }) => {
   await expect(page.getByText('Informe seu nome completo.')).toBeHidden();
 });
 
+test('o frete muda com a escolha e entra no pedido', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await fillCheckout(page);
+  await expect(page.getByRole('button', { name: /^Pagar R\$\s102,80/ })).toBeVisible();
+  await page.getByText('Expressa').click();
+  await page.getByRole('button', { name: /^Pagar R\$\s109,80/ }).click();
+  await expect(page.getByText('Entrega expressa')).toBeVisible();
+  await expect(page.getByLabel('Resumo do pedido')).toContainText('109,80');
+});
+
 test('exige tamanho e avisa', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('region', { name: 'Peças', exact: true }).getByRole('listitem').first().getByRole('link').click();

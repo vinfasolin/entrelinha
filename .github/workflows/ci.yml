@@ -25,3 +25,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # A loja completa, no navegador.
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      LOGINS_PER_MINUTE: 1000
+      WRITES_PER_MINUTE: 10000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: cp .env.example .env
+      - run: docker compose --profile full up -d --build --wait
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e, path: test-results }

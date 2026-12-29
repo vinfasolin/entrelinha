@@ -12,7 +12,7 @@ const registerSchema = z.object({
     .min(10, 'Use pelo menos 10 caracteres.')
     .max(128, 'Use até 128 caracteres.'),
 });
-const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).max(128, 'Use até 128 caracteres.') });
+const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).min(1, 'Informe sua senha.').max(128, 'Use até 128 caracteres.') });
 
 const publicUser = ({ name, email, role }: User) => ({ name, email, role });
 

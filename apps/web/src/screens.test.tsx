@@ -231,7 +231,7 @@ describe('conta', () => {
     replies['POST /auth/register'] = () =>
       attempts++
         ? { status: 201, body: { data: { name: 'Clarice', email: 'clarice@example.com', role: 'customer' } } }
-        : { status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'password', message: 'Use pelo menos 10 caracteres.' }] } } };
+        : { status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'password', message: 'Falta na senha: 10 caracteres.' }] } } };
     replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
     const user = userEvent.setup();
     show('/entrar');
@@ -246,10 +246,16 @@ describe('conta', () => {
     expect(password.getAttribute('aria-invalid')).toBe('true');
     expect((screen.getByLabelText('Nome completo') as HTMLInputElement).value).toBe('Clarice');
     await expectAccessible();
-    await user.type(password, ' e agora longa{Enter}');
+    const met = () => document.querySelectorAll('.rules .met').length;
+    expect(met()).toBe(1);
+    await user.type(password, ' e L0nga!');
+    expect(met()).toBe(5);
+    await user.click(screen.getByRole('button', { name: 'Mostrar senha' }));
+    expect(password.getAttribute('type')).toBe('text');
+    await user.type(password, '{Enter}');
     expect(await screen.findByText('Nenhum pedido ainda.')).toBeTruthy();
     expect(calls.findLast((c) => c.route === 'POST /auth/register')!.body).toEqual({
-      name: 'Clarice', email: 'clarice@example.com', password: 'curta e agora longa',
+      name: 'Clarice', email: 'clarice@example.com', password: 'curta e L0nga!',
     });
   });
 

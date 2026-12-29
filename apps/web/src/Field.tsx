@@ -6,12 +6,14 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> 
   label: string;
   error?: string;
   hint?: string;
+  /** Id de outro texto que explica o campo. */
+  describedBy?: string;
   /** Quando presente, o campo vira uma lista de escolha. */
   options?: string[];
 }
 
-export function Field({ name, label, error, hint, options, ...input }: Props) {
-  const described = [error && `${name}-erro`, hint && `${name}-dica`].filter(Boolean).join(' ');
+export function Field({ name, label, error, hint, describedBy, options, ...input }: Props) {
+  const described = [error && `${name}-erro`, hint && `${name}-dica`, describedBy].filter(Boolean).join(' ');
   const common = { id: name, name, 'aria-invalid': !!error, 'aria-describedby': described || undefined };
   return (
     <div className={`field ${name.replace('.', '-')}`}>

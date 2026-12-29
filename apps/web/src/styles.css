@@ -122,7 +122,7 @@ footer p:last-child { font: italic 1.1rem/1.4 var(--notes); }
 .filters button[aria-pressed='true'] { background: var(--ink); color: #fff; }
 .search { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
 .search label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
-@media (min-width: 40rem) { .search { grid-template-columns: minmax(0, 1fr) 13rem; } .search .field { grid-column: auto; } }
+@media (min-width: 40rem) { .search { grid-template-columns: minmax(0, 1fr) 13rem; } }
 .count:not(:empty) { margin-bottom: 1rem; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1rem; }
 .card a { display: block; text-decoration: none; }
@@ -219,11 +219,11 @@ input:not([type='radio']):focus-visible, select:focus-visible { outline: 3px sol
 .pay { display: grid; gap: 0.75rem; }
 @media (min-width: 40rem) {
   .checkout form fieldset { grid-template-columns: repeat(6, 1fr); }
-  .field { grid-column: span 3; }
-  .field.customer-name, .field.shipping-street, .field.shipping-district { grid-column: span 6; }
+  .checkout .field { grid-column: span 3; }
+  .checkout .field.customer-name, .checkout .field.shipping-street, .checkout .field.shipping-district { grid-column: span 6; }
   .checkout form .delivery { grid-template-columns: 1fr; }
-  .field.shipping-zip, .field.shipping-number, .field.shipping-state { grid-column: span 2; }
-  .field.shipping-complement, .field.shipping-city { grid-column: span 4; }
+  .checkout .field.shipping-zip, .checkout .field.shipping-number, .checkout .field.shipping-state { grid-column: span 2; }
+  .checkout .field.shipping-complement, .checkout .field.shipping-city { grid-column: span 4; }
 }
 @media (min-width: 60rem) {
   .checkout, .order { grid-template-columns: minmax(0, 1fr) 24rem; gap: clamp(2.5rem, 6vw, 5rem); }
@@ -246,7 +246,7 @@ input:not([type='radio']):focus-visible, select:focus-visible { outline: 3px sol
 .option small { display: block; }
 
 .piece-delivery { display: grid; gap: 0.75rem; max-width: 24rem; }
-.piece-delivery .field, .bag-content .field { grid-column: auto; max-width: 12rem; }
+.piece-delivery .field, .bag-content .field { max-width: 12rem; }
 
 /* Sacola por cima da página */
 #root > .bag-dialog { width: min(100% - 2rem, 34rem); }
@@ -300,7 +300,13 @@ html:has(.bag-dialog[open]) { overflow: hidden; }
 /* Conta e histórico */
 .narrow { max-width: 27rem; margin-inline: auto; display: grid; gap: 1rem; justify-items: start; }
 .narrow form { display: grid; gap: 1.1rem; width: 100%; justify-items: start; }
-.narrow .field, .narrow .notice { width: 100%; }
+.narrow .field, .narrow .notice, .rules { width: 100%; }
+.rules { background: var(--wash); border-radius: 0.4rem; padding: 0.85rem 1rem; }
+.rules p { font-weight: 600; margin-bottom: 0.35rem; }
+.rules li { display: flex; color: var(--muted); }
+.rules li > span:first-child { flex: 0 0 1.4rem; }
+.rules .met { color: var(--ok); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; margin-bottom: 1rem; }
 .account p:first-child { margin-right: auto; }
 .select { display: flex; align-items: center; gap: 0.7rem; }

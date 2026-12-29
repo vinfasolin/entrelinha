@@ -226,6 +226,57 @@ describe('conta', () => {
     await expectAccessible();
   });
 
+  it('cadastra, aponta o campo com erro e mantém o que foi digitado', async () => {
+    let attempts = 0;
+    replies['POST /auth/register'] = () =>
+      attempts++
+        ? { status: 201, body: { data: { name: 'Clarice', email: 'clarice@example.com', role: 'customer' } } }
+        : { status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'password', message: 'Use pelo menos 10 caracteres.' }] } } };
+    replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
+    const user = userEvent.setup();
+    show('/entrar');
+    await user.type(await screen.findByLabelText('E-mail'), 'clarice@example.com');
+    await user.click(screen.getByRole('button', { name: 'Criar uma conta' }));
+    expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('clarice@example.com');
+    await user.type(screen.getByLabelText('Nome completo'), 'Clarice');
+    await user.type(screen.getByLabelText('Senha'), 'curta');
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    const password = screen.getByLabelText('Senha');
+    await waitFor(() => expect(document.activeElement).toBe(password));
+    expect(password.getAttribute('aria-invalid')).toBe('true');
+    expect((screen.getByLabelText('Nome completo') as HTMLInputElement).value).toBe('Clarice');
+    await expectAccessible();
+    await user.type(password, ' e agora longa{Enter}');
+    expect(await screen.findByText('Nenhum pedido ainda.')).toBeTruthy();
+    expect(calls.findLast((c) => c.route === 'POST /auth/register')!.body).toEqual({
+      name: 'Clarice', email: 'clarice@example.com', password: 'curta e agora longa',
+    });
+  });
+
+  it('volta ao login quando a sessão vence', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'C', email: 'c@example.com', role: 'customer' } } };
+    replies['GET /orders?page=1'] = { status: 401, body: { error: { code: 'unauthenticated', message: 'Entre na sua conta para continuar.' } } };
+    show('/pedidos');
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('avisa quando não consegue sair, sem fingir que saiu', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'Clarice', email: 'c@example.com', role: 'customer' } } };
+    replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
+    replies['POST /auth/logout'] = { status: 500, body: { error: { message: 'Erro.' } } };
+    show('/pedidos');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível sair. Tente de novo.');
+    expect(screen.getByRole('heading', { name: 'Meus pedidos' })).toBeTruthy();
+  });
+
+  it('a loja continua funcionando se a verificação da conta falhar', async () => {
+    replies['GET /auth/me'] = { status: 500, body: { error: { message: 'Erro.' } } };
+    fillBag();
+    show('/sacola');
+    expect(await screen.findByText(/Comprando sem conta/)).toBeTruthy();
+  });
+
   it('barra quem não é administrador', async () => {
     replies['GET /auth/me'] = { body: { data: { name: 'C', email: 'c@example.com', role: 'customer' } } };
     show('/admin');

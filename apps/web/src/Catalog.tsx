@@ -1,42 +1,75 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { api, money, type Product } from './api';
 import { useCart } from './cart';
 import { Illustration } from './Illustration';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
 const FILTERS = [
-  ['todos', 'Tudo'],
+  ['', 'Tudo'],
   ['vestuario', 'Vestuário'],
   ['acessorios', 'Acessórios'],
 ] as const;
+/** Peças da folha de abertura, na ordem das notas. */
+const ANNOTATED = ['tee', 'cap', 'tote', 'socks'];
+const tint = (p: Product) => ({ '--piece': p.color }) as CSSProperties;
 
 export function Home() {
   useTitle('Roupas e acessórios');
   const { data, error, retry } = useLoad(api.products, 'products');
-  const [filter, setFilter] = useState<string>('todos');
-  const shown = data?.filter((p) => filter === 'todos' || p.category === filter);
+  const [params, setParams] = useSearchParams();
+  const filter = params.get('categoria') ?? '';
+  const shown = data?.filter((p) => !filter || p.category === filter);
+  const annotated = ANNOTATED.flatMap((kind) => data?.find((p) => p.illustration === kind) ?? []);
 
   return (
     <>
-      <section className="hero">
-        <h1>Roupa para quem lê até a nota de rodapé<a href="#nota" aria-label="Ver nota">*</a></h1>
-        <p id="nota"><span aria-hidden="true">*</span> Cada peça conta do que é feita e como cuidar dela para durar.</p>
+      <section className="pad">
+        <div className="wrap">
+          <div className="pad-text">
+            <h1>Roupa para quem lê até a nota de rodapé</h1>
+            <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
+            <a className="button" href="#pecas">Ver as peças</a>
+          </div>
+          <ol className="look" aria-label="Peças em destaque">
+            {annotated.map((p) => (
+              <li key={p.slug} className={`look-${p.illustration}`}>
+                <Link to={`/produto/${p.slug}`}>
+                  <Illustration kind={p.illustration} color={p.color} />
+                  <span className="note"><span>{p.name}</span> <span>{money(p.priceCents)}</span></span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
-      <section aria-labelledby="pecas">
+      <section className="wrap shelf" aria-labelledby="pecas">
         <div className="shelf-head">
           <h2 id="pecas">Peças</h2>
           <div className="filters" role="group" aria-label="Filtrar por categoria">
             {FILTERS.map(([id, label]) => (
-              <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+              <button key={id} aria-pressed={filter === id} onClick={() => setParams(id ? { categoria: id } : {}, { preventScrollReset: true })}>{label}</button>
             ))}
           </div>
         </div>
         {error && <Failure message={error.message} retry={retry} />}
-        {!data && !error && <Loading label="Carregando as peças…" />}
-        <ul className="grid">
-          {shown?.map((p) => <Card key={p.slug} product={p} />)}
-        </ul>
+        {!data && !error && (
+          <>
+            <Loading label="Carregando as peças…" />
+            <ul className="grid" aria-hidden="true">{[1, 2, 3].map((n) => <li key={n} className="card"><div className="plate" /></li>)}</ul>
+          </>
+        )}
+        <ul className="grid">{shown?.map((p) => <Card key={p.slug} product={p} />)}</ul>
+      </section>
+      <section className="how">
+        <div className="wrap">
+          <h2>Como funciona a compra</h2>
+          <dl>
+            <div><dt>Pagamento por Pix</dt><dd>O código aparece assim que você confirma o pedido.</dd></div>
+            <div><dt>Peças reservadas</dt><dd>O estoque fica guardado para você enquanto o Pix estiver válido.</dd></div>
+            <div><dt>Com ou sem conta</dt><dd>Com uma conta, seus pedidos ficam no histórico. Sem ela, basta guardar o link.</dd></div>
+          </dl>
+        </div>
       </section>
     </>
   );
@@ -44,12 +77,14 @@ export function Home() {
 
 function Card({ product: p }: { product: Product }) {
   const soldOut = p.variants.every((v) => v.stock === 0);
+  const sizes = p.variants.filter((v) => v.stock > 0).map((v) => v.size).join(', ');
   return (
-    <li className="card">
+    <li className="card" style={tint(p)}>
       <Link to={`/produto/${p.slug}`}>
         <div className="plate"><Illustration kind={p.illustration} color={p.color} /></div>
         <h3>{p.name}</h3>
-        <p>{soldOut ? 'Esgotado' : money(p.priceCents)}</p>
+        <p className="card-price">{soldOut ? 'Esgotado' : money(p.priceCents)}</p>
+        {!soldOut && <p className="hint">Tamanho {sizes}</p>}
       </Link>
     </li>
   );
@@ -57,13 +92,25 @@ function Card({ product: p }: { product: Product }) {
 
 export function ProductPage() {
   const { slug = '' } = useParams();
-  const { data, error, retry } = useLoad(() => api.product(slug), slug);
-  useTitle(data?.name ?? 'Peça');
-  if (error?.status === 404)
-    return <div className="notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;
-  if (error) return <Failure message={error.message} retry={retry} />;
-  if (!data) return <Loading label="Carregando a peça…" />;
-  return <ProductDetail key={data.slug} product={data} />;
+  const { data: products, error, retry } = useLoad(api.products, 'products');
+  const product = products?.find((p) => p.slug === slug);
+  useTitle(product?.name ?? 'Peça');
+  if (error) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;
+  if (!products) return <div className="wrap page"><Loading label="Carregando a peça…" /></div>;
+  if (!product)
+    return <div className="wrap page notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;
+  const others = products.filter((p) => p !== product);
+  const start = products.indexOf(product);
+  const related = [0, 1, 2].map((i) => others[(start + i) % others.length]!);
+  return (
+    <>
+      <ProductDetail key={slug} product={product} />
+      <section className="wrap shelf" aria-labelledby="outras">
+        <h2 id="outras">Outras peças</h2>
+        <ul className="grid related">{related.map((p) => <Card key={p.slug} product={p} />)}</ul>
+      </section>
+    </>
+  );
 }
 
 function ProductDetail({ product: p }: { product: Product }) {
@@ -74,6 +121,7 @@ function ProductDetail({ product: p }: { product: Product }) {
   const firstSize = useRef<HTMLInputElement>(null);
   const variant = p.variants.find((v) => v.id === selected);
   const soldOut = p.variants.every((v) => v.stock === 0);
+  const firstAvailable = p.variants.findIndex((v) => v.stock > 0);
 
   useEffect(() => {
     if (message === 'choose') firstSize.current?.focus();
@@ -81,39 +129,44 @@ function ProductDetail({ product: p }: { product: Product }) {
 
   function addToBag() {
     if (!variant) return setMessage('choose');
-    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock });
+    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, illustration: p.illustration, color: p.color });
     setMessage('added');
   }
 
   return (
-    <article className="product">
-      <div className="plate large"><Illustration kind={p.illustration} color={p.color} /></div>
-      <div>
+    <article className="product" style={tint(p)}>
+      <div className="stage"><Illustration kind={p.illustration} color={p.color} /></div>
+      <div className="product-info">
+        <Link className="back" to="/">Todas as peças</Link>
         <h1>{p.name}</h1>
         <p className="price">{money(p.priceCents)}</p>
-        <p>{p.description}</p>
+        <p className="lead">{p.description}</p>
         <fieldset className="sizes">
           <legend>Tamanho</legend>
-          {p.variants.map((v, index) => (
-            <label key={v.id}>
-              <input
-                type="radio" name="size" ref={index === 0 ? firstSize : undefined}
-                checked={selected === v.id} disabled={v.stock === 0}
-                onChange={() => { setSelected(v.id); setMessage(null); }}
-              />
-              <span>{v.size}{v.stock === 0 && <small> esgotado</small>}</span>
-            </label>
-          ))}
+          <div>
+            {p.variants.map((v, index) => (
+              <label key={v.id}>
+                <input
+                  type="radio" name="size" ref={index === firstAvailable ? firstSize : undefined}
+                  checked={selected === v.id} disabled={v.stock === 0}
+                  onChange={() => { setSelected(v.id); setMessage(null); }}
+                />
+                <span>{v.size}{v.stock === 0 && <small> esgotado</small>}</span>
+              </label>
+            ))}
+          </div>
+          {variant && variant.stock <= 5 && <p className="hint">Restam {variant.stock} neste tamanho.</p>}
         </fieldset>
-        {variant && variant.stock <= 5 && variant.stock > 0 && <p className="hint">Restam {variant.stock} neste tamanho.</p>}
-        <button className="button" onClick={addToBag} disabled={soldOut}>{soldOut ? 'Esgotado' : 'Adicionar à sacola'}</button>
-        <div role="status" className="feedback">
-          {message === 'choose' && 'Escolha um tamanho para continuar.'}
-          {message === 'added' && <>Na sacola. <Link to="/sacola">Ver sacola e pagar</Link></>}
+        <div className="buy">
+          <button className="button" onClick={addToBag} disabled={soldOut}>{soldOut ? 'Esgotado' : 'Adicionar à sacola'}</button>
+          <div role="status" className={`feedback ${message ?? ''}`}>
+            {message === 'choose' && 'Escolha um tamanho para continuar.'}
+            {message === 'added' && <>Na sacola. <Link to="/sacola">Ver sacola e pagar</Link></>}
+          </div>
         </div>
         <dl className="sheet">
-          <dt>Do que é feita</dt><dd>{p.composition}</dd>
-          <dt>Como cuidar</dt><dd>{p.care}</dd>
+          <div><dt>Do que é feita</dt><dd>{p.composition}</dd></div>
+          <div><dt>Como cuidar</dt><dd>{p.care}</dd></div>
         </dl>
       </div>
     </article>

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export interface CartItem {
   variantId: number; slug: string; name: string; size: string; priceCents: number; quantity: number; stock: number;
+  illustration: string; color: string;
 }
 export const MAX_PER_ITEM = 10;
 

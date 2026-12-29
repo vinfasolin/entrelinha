@@ -18,7 +18,10 @@
           "200": {
             "description": "Configuração pública"
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/products": {
@@ -87,7 +90,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Catálogo"
+        ]
       }
     },
     "/products/{slug}": {
@@ -129,7 +135,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Catálogo"
+        ]
       }
     },
     "/orders": {
@@ -237,7 +246,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       },
       "post": {
         "summary": "Cria o pedido e reserva o estoque",
@@ -323,7 +335,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}": {
@@ -366,7 +381,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}/payments": {
@@ -412,7 +430,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       },
       "post": {
         "summary": "Gera o Pix ou devolve o que já está ativo",
@@ -488,7 +509,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/orders/{id}/cancel": {
@@ -531,7 +555,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pedidos"
+        ]
       }
     },
     "/orders/{id}/simulate": {
@@ -596,7 +623,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Pagamentos"
+        ]
       }
     },
     "/auth/register": {
@@ -676,7 +706,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/login": {
@@ -740,7 +773,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/logout": {
@@ -750,7 +786,10 @@
           "204": {
             "description": "Sessão encerrada"
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/auth/me": {
@@ -779,7 +818,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Conta"
+        ]
       }
     },
     "/admin/orders": {
@@ -887,7 +929,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Administração"
+        ]
       }
     },
     "/admin/orders/{id}/fulfillment": {
@@ -1011,7 +1056,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Administração"
+        ]
       }
     },
     "/webhooks/payments": {
@@ -1093,7 +1141,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Webhooks"
+        ]
       }
     }
   },
@@ -1569,5 +1620,25 @@
         "name": "entrelinha_session"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Catálogo"
+    },
+    {
+      "name": "Pedidos"
+    },
+    {
+      "name": "Pagamentos"
+    },
+    {
+      "name": "Conta"
+    },
+    {
+      "name": "Administração"
+    },
+    {
+      "name": "Webhooks"
+    }
+  ]
 }

@@ -217,6 +217,16 @@ async function signUp(app: ReturnType<typeof build>['app'], name: string) {
   return agent;
 }
 
+describe('documentação', () => {
+  it('serve o contrato em JSON e como página', async () => {
+    const { app } = build();
+    expect((await request(app).get('/api/v1/openapi.json')).body.openapi).toMatch(/^3\.1/);
+    const page = await request(app).get('/api/v1/docs/');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('Entrelinha API');
+  });
+});
+
 describe('contas', () => {
   it('cria conta, entra, sai e nunca devolve a senha', async () => {
     const { app } = build();

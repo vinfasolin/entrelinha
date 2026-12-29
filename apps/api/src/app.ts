@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import type { Env } from './config/env.js';
 import type { Db } from './db/pool.js';
 import { errorHandler, routeNotFound } from './http/errors.js';
@@ -39,7 +40,8 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
 
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
-  app.use(pinoHttp({
+  app.use(
+    pinoHttp({
       logger: log,
       // O mesmo id vai para o log e para o cliente, o que permite rastrear um erro relatado.
       genReqId: (_req, res) => {
@@ -47,8 +49,10 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
         res.setHeader('X-Request-Id', id);
         return id;
       },
-    }));
-  app.use(helmet());
+    }),
+  );
+  // Sem HTTPS, a diretiva faria o navegador buscar os arquivos da documentação em um endereço que não existe.
+  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: env.COOKIE_SECURE ? [] : null } } }));
   // Antes do JSON, porque a assinatura é calculada sobre o corpo bruto.
   app.use('/api/v1', webhookRoutes(payments, env.WEBHOOK_SECRET));
   app.use(express.json({ limit: '32kb' }));
@@ -70,6 +74,7 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
     }),
   );
   api.get('/openapi.json', (_req, res) => void res.json(openapi));
+  api.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: 'Entrelinha API' }));
   api.get('/config', (_req, res) => {
     res.json({ data: { gateway: gateway.name, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION } });
   });

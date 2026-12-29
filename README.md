@@ -103,15 +103,17 @@ O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nes
 
 Integração escrita para o **Juntos Se Faz (staging)**, seguindo a [documentação pública](https://www.juntosefaz.com.br/gateway/docs).
 
-> **Aviso: o gateway usado por padrão é uma simulação local, não oficial** (`apps/sandbox`).
+**Testado no staging oficial em 29/12/2026**, com token próprio, pela API e pelo navegador (desktop, Android e iPhone emulados): criação do Pix, aprovação, recusa com nova tentativa e cancelamento.
+
+> **Aviso: sem token, a loja usa uma simulação local, não oficial** (`apps/sandbox`). É o padrão do `.env.example`, porque o token é pessoal e não pode ir para o repositório. Assim, qualquer pessoa executa o projeto sem criar conta no gateway, e o CI testa também as falhas que o staging não permite provocar.
 >
-> **Por que foi necessária:** em 28/12/2026, a ativação do token de staging exigia um pagamento via Pix de R$ 7,80 e o CPF do candidato. Optei por não fazer o pagamento. Na Pagsmile, a outra opção do desafio, não encontrei cadastro direto para obter credenciais próprias, e a documentação pede para não usar as de exemplo.
->
-> **O que não foi testado:** nenhuma chamada autenticada foi feita ao staging oficial.
+> **O que só foi testado no sandbox local:** gateway indisponível ou lento, respostas inválidas e webhooks. O CI não chama o staging oficial.
+
+A API registra em cada pagamento qual dos dois foi usado (`juntosefaz` ou `sandbox-local`), e `GET /api/v1/config` mostra o que está ativo.
 
 ### Sandbox local
 
-É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) que usaria com o staging oficial.
+É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) usado com o staging oficial.
 
 Ele também provoca falhas, por uma rota que não existe no gateway oficial:
 
@@ -139,7 +141,9 @@ GATEWAY_BASE_URL=https://www.juntosefaz.com.br/gateway/api/v1
 GATEWAY_TOKEN=<seu token>
 ```
 
-No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`.
+No Docker, defina o mesmo endereço em `DOCKER_GATEWAY_BASE_URL`. Depois, recrie os contêineres com `docker compose --profile full up -d`.
+
+Os testes de ponta a ponta esperam o sandbox local, porque provocam falhas nele. Com o `.env` apontado para o staging oficial, volte ao padrão antes de rodar a suíte completa.
 
 ### Fluxo
 

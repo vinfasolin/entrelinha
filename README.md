@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo, sacola, checkout com Pix em ambiente de testes e acompanhamento do pedido. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo, sacola, checkout com Pix em ambiente de testes, acompanhamento do pedido, contas com histórico e área administrativa. A marca e os produtos são fictícios.
 
 ## Tecnologias
 
@@ -9,7 +9,7 @@ Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. P
 | API | Node.js 22, Express 5, TypeScript, Zod | Contratos tipados e validação na borda |
 | Banco | PostgreSQL 17, SQL direto com `pg` | Transações, locks e constraints ficam explícitos |
 | Web | React 19, Vite | SPA separada, que consome só a própria API |
-| Testes | Vitest, Supertest | A API é testada contra um PostgreSQL real |
+| Testes | Vitest, Supertest, Testing Library, Playwright, axe | Da regra de negócio à tela, contra um PostgreSQL real |
 | Execução | Docker Compose, nginx, GitHub Actions | |
 
 ## Como executar
@@ -39,6 +39,16 @@ npm run dev:web       # http://localhost:5173
 
 `npm run db:migrate` aplica as migrações sem iniciar a API.
 
+### Conta de administrador
+
+Crie uma conta pela loja e promova-a:
+
+```bash
+npm run user:admin -- email@exemplo.com
+```
+
+Com a loja no Docker, o comando também funciona, porque usa o banco publicado em `localhost:5433`.
+
 ### Testes
 
 ```bash
@@ -46,7 +56,17 @@ npm run db:up
 npm test
 ```
 
-Os testes criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+Os testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+
+Os testes de ponta a ponta usam a loja completa rodando no Docker e criam contas e pedidos nela:
+
+```bash
+npx playwright install chromium webkit
+LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up -d --build --wait
+npm run test:e2e
+```
+
+Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas e administração em desktop, Android e iPhone emulados. Também conferem acessibilidade (axe, WCAG 2.2 AA), rolagem horizontal e tamanho dos alvos de toque em cinco larguras, de 320 a 1440 px.
 
 ## Variáveis de ambiente
 
@@ -60,6 +80,9 @@ Os testes criam um banco temporário e o apagam no fim; os dados de desenvolvime
 | `GATEWAY_TIMEOUT_MS` | Tempo limite das chamadas ao gateway |
 | `SANDBOX_PORT`, `SANDBOX_TOKEN` | Porta e token fictício do sandbox local |
 | `DOCKER_GATEWAY_BASE_URL` | Endereço do gateway usado pela API dentro do Docker |
+| `WEBHOOK_SECRET` | Segredo que assina os webhooks. Vazio desliga a rota |
+| `COOKIE_SECURE` | `true` quando a loja estiver em HTTPS |
+| `LOGINS_PER_MINUTE`, `WRITES_PER_MINUTE` | Limites por IP |
 | `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o Pix manualmente |
 
 ## Pagamento
@@ -121,21 +144,31 @@ sacola → POST /orders            reserva o estoque       pedido: awaiting_paym
 Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id` responde `pending` para qualquer id e não há validação de transições. Consequências no projeto:
 
 - **O banco da aplicação é a fonte da verdade.** Consultar o gateway poderia "desfazer" um pagamento aprovado.
-- **Não há webhook**, porque a documentação não descreve envio de notificações nem assinatura. A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
+- **A documentação não descreve webhooks.** O formato usado aqui é uma proposta própria, enviada só pelo sandbox local (veja abaixo). A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
 - **As transições são validadas aqui**, em `payment-state.ts`.
+
+### Webhooks
+
+`POST /api/v1/webhooks/payments` recebe avisos de mudança de estado. O cabeçalho `X-Webhook-Signature: t=<segundos>,v1=<hex>` traz o HMAC-SHA256 de `<t>.<corpo bruto>`. Assinatura inválida ou com mais de 5 minutos responde 401.
+
+Cada evento é gravado uma única vez. Eventos repetidos, atrasados ou que contrariem a máquina de estados respondem 200 e não mudam nada. Id e valor precisam coincidir com o pagamento registrado.
+
+Para enviar um aviso pelo sandbox, em desenvolvimento:
+
+```bash
+curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: application/json' \
+  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 89.90, "status": "approved"}'
+```
 
 ## Decisões de arquitetura
 
 ```
-apps/api/src
-  config/            variáveis de ambiente validadas na inicialização
-  db/                pool, transações e migrações
-  http/              erros e OpenAPI
-  modules/catalog    produtos
-  modules/orders     pedidos e reserva de estoque
-  modules/payments   estados, serviço e adaptadores de gateway
-apps/sandbox/src     simulação local do gateway
-apps/web/src         páginas, sacola e cliente da API
+apps/api           API
+apps/sandbox       simulação local do gateway
+apps/web           loja
+contract/          OpenAPI, servido pela API
+database/          migrações, aplicadas quando a API inicia
+e2e/               testes no navegador
 ```
 
 - **Sandbox como serviço, e não como classe dentro da API**: rede, autenticação, timeout e respostas inválidas são exercitados de verdade.
@@ -147,9 +180,15 @@ apps/web/src         páginas, sacola e cliente da API
 - **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante e quantidade.
 - **Na dúvida, não aprova**: timeout, resposta inesperada ou pedido vencido nunca resultam em `paid`.
 
+- **Senhas com scrypt** e sessão em cookie `HttpOnly`, `SameSite=Lax`. O banco guarda só o hash do token.
+- **Pedido de outra conta responde 404**, e não 403, para não confirmar que ele existe.
+- **Cada resposta traz `X-Request-Id`**, o mesmo id dos logs estruturados.
+
 ### Limitações conhecidas
 
-- Não há login. Quem tem o link do pedido (UUID aleatório) pode consultá-lo e cancelá-lo; por isso o e-mail sai mascarado e o endereço não é devolvido.
+- Pedidos feitos sem conta são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
+- Não há confirmação de e-mail nem recuperação de senha.
+- Os limites por IP ficam na memória de cada processo.
 - Se a API cair durante a criação do Pix, a cobrança pode existir no gateway sem registro do id. A tentativa é marcada como falha após 1 minuto e pode ser refeita.
 
 ## API
@@ -164,6 +203,12 @@ Especificação OpenAPI 3.1 em `GET /api/v1/openapi.json`.
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
 | POST | `/api/v1/orders/:id/payments` | Gera o Pix |
 | POST | `/api/v1/orders/:id/cancel` | Cancela o pedido |
+| GET | `/api/v1/orders/:id/payments` | Transações do pedido, com a trilha de estados |
+| GET | `/api/v1/orders?status=&page=&pageSize=` | Histórico da conta |
+| GET | `/api/v1/admin/orders` | Todos os pedidos, só para administradores |
+| POST | `/api/v1/auth/register`, `/login`, `/logout` | Conta e sessão |
+| GET | `/api/v1/auth/me` | Conta atual |
+| POST | `/api/v1/webhooks/payments` | Avisos assinados do gateway |
 | POST | `/api/v1/orders/:id/simulate` | Só em testes: `{"action":"approve"}` ou `"decline"` |
 
 ```bash
@@ -197,6 +242,6 @@ Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. 
 ## Uso de inteligência artificial
 
 - **Ferramenta:** Claude Code (Anthropic).
-- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, e fluxo de compra percorrido no navegador, em desktop e celular.
+- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop e celular emulado.
 - **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._

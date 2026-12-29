@@ -3,14 +3,16 @@ import type { OrderPayload } from './api';
 export const FIELDS = [
   { path: 'customer.name', label: 'Nome completo', autoComplete: 'name' },
   { path: 'customer.email', label: 'E-mail', autoComplete: 'email', type: 'email' },
-  { path: 'customer.phone', label: 'Telefone com DDD', autoComplete: 'tel-national', type: 'tel' },
-  { path: 'shipping.zip', label: 'CEP', autoComplete: 'postal-code', inputMode: 'numeric' },
+  { path: 'customer.phone', label: 'Telefone com DDD', autoComplete: 'tel-national', type: 'tel', placeholder: '(11) 91234-5678' },
+  { path: 'shipping.zip', label: 'CEP', autoComplete: 'postal-code', inputMode: 'numeric', placeholder: '00000-000' },
   { path: 'shipping.street', label: 'Rua', autoComplete: 'address-line1' },
   { path: 'shipping.number', label: 'Número' },
   { path: 'shipping.complement', label: 'Complemento (opcional)', autoComplete: 'address-line2' },
   { path: 'shipping.city', label: 'Cidade', autoComplete: 'address-level2' },
-  { path: 'shipping.state', label: 'UF', autoComplete: 'address-level1', maxLength: 2 },
+  { path: 'shipping.state', label: 'UF', autoComplete: 'address-level1' },
 ] as const;
+
+export const STATES = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');
 
 export type Path = (typeof FIELDS)[number]['path'];
 export type Values = Record<Path, string>;
@@ -30,7 +32,7 @@ export function validate(v: Values): Errors {
   if (!v['shipping.street'].trim()) errors['shipping.street'] = 'Informe a rua.';
   if (!v['shipping.number'].trim()) errors['shipping.number'] = 'Informe o número ou S/N.';
   if (!v['shipping.city'].trim()) errors['shipping.city'] = 'Informe a cidade.';
-  if (!/^[a-z]{2}$/i.test(v['shipping.state'].trim())) errors['shipping.state'] = 'Use a sigla, como SP.';
+  if (!STATES.includes(v['shipping.state'].toUpperCase())) errors['shipping.state'] = 'Escolha a UF.';
   return errors;
 }
 

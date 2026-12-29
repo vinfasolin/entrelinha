@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, money, type Order } from './api';
 import { useAccount } from './account';
@@ -36,6 +36,14 @@ function OrderDetail({ id }: { id: string }) {
     const timer = setInterval(refresh, 4000);
     return () => clearInterval(timer);
   }, [open, busy, refresh]);
+
+  // No celular, os botões ficam bem abaixo do título: ao mudar a situação, volta para onde ela é dita.
+  const title = order && describeOrder(order).title;
+  const lastTitle = useRef(title);
+  useEffect(() => {
+    if (lastTitle.current && lastTitle.current !== title) window.scrollTo(0, 0);
+    lastTitle.current = title;
+  }, [title]);
 
   async function run(action: () => Promise<Order>) {
     setBusy(true);

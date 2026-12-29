@@ -71,6 +71,9 @@ describe('catálogo', () => {
     const { app } = build();
     const res = await request(app).get('/api/v1/products?category=acessorios');
     expect(res.body.data).toHaveLength(3);
+    expect(res.body.data[0].photos[0]).toEqual({
+      url: expect.stringMatching(/^\/fotos\/.+-1\.webp$/), thumbUrl: expect.stringMatching(/-1-720\.webp$/), alt: expect.any(String),
+    });
     expect((await request(app).get('/api/v1/products?category=x')).status).toBe(422);
     expect((await request(app).get('/api/v1/products/nao-existe')).status).toBe(404);
   });

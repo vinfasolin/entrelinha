@@ -1323,11 +1323,22 @@
           "priceCents": {
             "type": "integer"
           },
-          "illustration": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string"
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "thumbUrl": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "variants": {
             "type": "array",

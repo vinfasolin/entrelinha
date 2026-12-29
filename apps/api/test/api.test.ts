@@ -71,6 +71,18 @@ describe('catálogo', () => {
     expect((await request(app).get('/api/v1/products?category=x')).status).toBe(422);
     expect((await request(app).get('/api/v1/products/nao-existe')).status).toBe(404);
   });
+
+  it('busca sem acento, trata curingas como texto e ordena', async () => {
+    const { app } = build();
+    const names = async (query: string) =>
+      (await request(app).get(`/api/v1/products?${query}`)).body.data.map((p: { name: string }) => p.name);
+    expect(await names('q=BONE')).toEqual(['Boné Parênteses']);
+    expect(await names('q=_')).toEqual([]);
+    expect(await names('q=nada-disso')).toEqual([]);
+    const prices = (await request(app).get('/api/v1/products?sort=price_desc')).body.data.map((p: { priceCents: number }) => p.priceCents);
+    expect(prices).toEqual([...prices].sort((a, b) => b - a));
+    expect((await request(app).get('/api/v1/products?sort=id;drop')).status).toBe(422);
+  });
 });
 
 describe('criação do pedido', () => {

@@ -23,7 +23,7 @@
     },
     "/products": {
       "get": {
-        "summary": "Lista produtos",
+        "summary": "Lista, busca e ordena produtos",
         "parameters": [
           {
             "name": "category",
@@ -33,6 +33,28 @@
                 "vestuario",
                 "acessorios"
               ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Busca em nome, descrição e composição, sem diferenciar acentos",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "featured",
+                "price_asc",
+                "price_desc",
+                "name"
+              ],
+              "default": "featured"
             }
           }
         ],

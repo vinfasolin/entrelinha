@@ -8,6 +8,7 @@ import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
 import { GatewayError, type PaymentGateway } from '../src/modules/payments/gateway.js';
 import { AddressLookup } from '../src/modules/shipping/address-lookup.js';
+import { MelhorEnvio } from '../src/modules/shipping/melhor-envio.js';
 import { FakeGateway } from './fake-gateway.js';
 
 const ADMIN_URL =
@@ -145,6 +146,64 @@ describe('entrega', () => {
     expect(express.body.data).toMatchObject({ totalCents: 8990 + 1990, delivery: { service: 'express', priceCents: 1990, days: 1 } });
     const wrong = await send({ ...body(), shipping: { ...body().shipping, state: 'RJ' } });
     expect(wrong.body.error.fields).toEqual([{ path: 'shipping.state', message: 'A UF não corresponde ao CEP.' }]);
+  });
+});
+
+describe('cotação na transportadora', () => {
+  // Formato da documentação do Melhor Envio.
+  const answer = [
+    { id: 2, name: 'SEDEX', price: '40.00', custom_price: '46.23', custom_delivery_time: 4 },
+    { id: 1, name: 'PAC', price: '37.79', custom_price: '37.79', custom_delivery_time: 9 },
+  ];
+  const withCarrier = (replies: (() => Response)[]) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const carrier = new MelhorEnvio({
+      baseUrl: 'https://frete.example', token: 'token-de-teste', contact: 'contato@example.com', originZip: '01310100',
+      fetch: (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return replies.shift()!();
+      }) as unknown as typeof fetch,
+    });
+    const { app } = createApp({ db, gateway, env, carrier, log: pino({ level: 'silent' }), writesPerMinute: 1000 });
+    const quote = async () => (await request(app).get(`/api/v1/shipping/quote?zip=20040002&items=${variantId}:2`)).body.data;
+    return { app, calls, quote };
+  };
+  const rio = () => ({ ...body(2), shipping: { ...body().shipping, zip: '20040002', city: 'Rio de Janeiro', state: 'RJ' } });
+
+  it('envia medidas e peso, sem dados de quem compra, e usa a mesma cotação no pedido', async () => {
+    const { app, calls, quote } = withCarrier([() => Response.json(answer)]);
+    expect(await quote()).toEqual([
+      { service: 'economy', name: 'PAC', priceCents: 3779, days: 9, source: 'melhor-envio' },
+      { service: 'express', name: 'SEDEX', priceCents: 4623, days: 4, source: 'melhor-envio' },
+    ]);
+    const res = await post(app, '/orders', { ...rio(), delivery: 'express', expectedShippingCents: 4623 }).set('Idempotency-Key', randomUUID());
+    expect(res.body.data).toMatchObject({ totalCents: 2 * 8990 + 4623, delivery: { service: 'express', priceCents: 4623, days: 4 } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('https://frete.example/api/v2/me/shipment/calculate');
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+      from: { postal_code: '01310100' }, to: { postal_code: '20040002' }, services: '1,2',
+      options: { receipt: false, own_hand: false },
+      products: [{ id: String(variantId), width: 25, height: 3, length: 30, weight: 0.2, insurance_value: 89.9, quantity: 2 }],
+    });
+  });
+
+  it('usa a estimativa quando a transportadora falha, sem insistir a cada cliente', async () => {
+    const { calls, quote } = withCarrier([() => new Response('', { status: 401 })]);
+    for (const _ of [1, 2]) expect((await quote())[0]).toMatchObject({ priceCents: 1790, source: 'estimate' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ignora serviço que não atende o trecho', async () => {
+    const { quote } = withCarrier([() => Response.json([answer[1], { id: 2, name: 'SEDEX', error: 'Trecho não atendido.' }])]);
+    expect((await quote()).map((o: { name: string }) => o.name)).toEqual(['PAC']);
+  });
+
+  it('recusa o pedido se o frete não for mais o que a pessoa viu', async () => {
+    const { app } = build();
+    const before = await stock();
+    const res = await post(app, '/orders', { ...rio(), expectedShippingCents: 1 }).set('Idempotency-Key', randomUUID());
+    expect([res.status, res.body.error.code]).toEqual([409, 'shipping_changed']);
+    expect(await stock()).toBe(before);
   });
 });
 

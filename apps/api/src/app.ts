@@ -17,6 +17,8 @@ import { OrderService } from './modules/orders/order-service.js';
 import type { PaymentGateway } from './modules/payments/gateway.js';
 import { PaymentService } from './modules/payments/payment-service.js';
 import { AddressLookup } from './modules/shipping/address-lookup.js';
+import { Freight } from './modules/shipping/freight.js';
+import type { MelhorEnvio } from './modules/shipping/melhor-envio.js';
 import { shippingRoutes } from './modules/shipping/shipping-routes.js';
 import { webhookRoutes } from './modules/webhooks/webhook-routes.js';
 
@@ -30,18 +32,21 @@ interface Dependencies {
   >;
   /** Substituído nos testes, que não acessam a internet. */
   addresses?: AddressLookup;
+  /** Sem transportadora, o frete é estimado. */
+  carrier?: MelhorEnvio;
   writesPerMinute?: number;
   loginsPerMinute?: number;
 }
 
 export function createApp({
-  db, gateway, log, env, addresses = new AddressLookup(log), writesPerMinute = 40, loginsPerMinute = 10,
+  db, gateway, log, env, addresses = new AddressLookup(log), carrier, writesPerMinute = 40, loginsPerMinute = 10,
 }: Dependencies): {
   app: Express;
   payments: PaymentService;
 } {
   const auth = new AuthService(db);
-  const orders = new OrderService(db, env.ORDER_TTL_MINUTES);
+  const freight = new Freight(db, log, carrier);
+  const orders = new OrderService(db, env.ORDER_TTL_MINUTES, freight);
   const payments = new PaymentService(db, gateway, log);
 
   const app = express();
@@ -85,7 +90,7 @@ export function createApp({
     res.json({ data: { gateway: gateway.name, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION } });
   });
   api.use(catalogRoutes(db));
-  api.use(shippingRoutes(db, addresses, writesPerMinute));
+  api.use(shippingRoutes(freight, addresses, writesPerMinute));
   api.use(authRoutes(auth, { cookieSecure: env.COOKIE_SECURE, attemptsPerMinute: loginsPerMinute }));
   api.use(orderRoutes({ db, auth, orders, payments, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION }));
   app.use('/api/v1', api);

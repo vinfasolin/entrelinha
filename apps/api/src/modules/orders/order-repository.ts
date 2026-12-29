@@ -1,6 +1,6 @@
 import type { Queryable } from '../../db/pool.js';
 import type { User } from '../auth/auth-service.js';
-import type { ShippingService } from '../shipping/rates.js';
+import type { ShippingService } from '../shipping/freight.js';
 import type { Fulfillment } from './fulfillment.js';
 import type { PaymentStatus } from '../payments/payment-state.js';
 

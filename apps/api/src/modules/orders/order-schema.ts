@@ -24,6 +24,8 @@ export const createOrderSchema = z.object({
   }).refine((v) => stateOf(v.zip) === v.state, { path: ['state'], message: 'A UF não corresponde ao CEP.' }),
   /** Só o serviço vem do cliente. O valor do frete é calculado aqui. */
   delivery: z.enum(['economy', 'express']).default('economy'),
+  /** Valor mostrado a quem compra. Se não for mais este, o pedido é recusado em vez de cobrar outro. */
+  expectedShippingCents: z.number().int().min(0).optional(),
   // O preço nunca vem do cliente: é lido do banco.
   items: z
     .array(z.object({ variantId: z.number().int().positive(), quantity: z.number().int().min(1).max(10) }))

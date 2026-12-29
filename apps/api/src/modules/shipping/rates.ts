@@ -1,17 +1,9 @@
+import type { ShippingOption } from './freight.js';
 import { stateOf } from './zip.js';
 
-export type ShippingService = 'economy' | 'express';
-export interface ShippingOption {
-  service: ShippingService;
-  name: string;
-  priceCents: number;
-  /** Dias úteis. */
-  days: number;
-}
-
 /**
- * Tabela própria, com valores estimados e origem em São Paulo. Os Correios só
- * cotam por API para clientes com contrato.
+ * Tabela própria, com valores estimados e origem em São Paulo. É a reserva para
+ * quando não há token da transportadora ou ela não responde.
  */
 const ZONES = [
   { states: ['SP'], economy: { price: 1290, days: 4 }, express: { price: 1990, days: 1 } },
@@ -25,7 +17,7 @@ const NAMES = { economy: 'Econômica', express: 'Expressa' };
 const EXTRA_CENTS = { economy: 300, express: 600 };
 const STEP_GRAMS = 500;
 
-export function quote(zip: string, grams: number): ShippingOption[] {
+export function estimate(zip: string, grams: number): ShippingOption[] {
   const state = stateOf(zip);
   const zone = ZONES.find((z) => z.states.includes(state ?? ''));
   if (!zone) return [];
@@ -35,5 +27,6 @@ export function quote(zip: string, grams: number): ShippingOption[] {
     name: NAMES[service],
     priceCents: zone[service].price + extraSteps * EXTRA_CENTS[service],
     days: zone[service].days,
+    source: 'estimate',
   }));
 }

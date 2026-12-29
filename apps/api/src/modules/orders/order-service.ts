@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { withTransaction, type Db } from '../../db/pool.js';
 import { AppError, notFound } from '../../http/errors.js';
-import { quote } from '../shipping/rates.js';
+import type { Freight } from '../shipping/freight.js';
 import type { User } from '../auth/auth-service.js';
 import { canAccess, findOrder, type OrderView } from './order-repository.js';
 import type { CreateOrderInput } from './order-schema.js';
@@ -10,6 +10,7 @@ export class OrderService {
   constructor(
     private readonly db: Db,
     private readonly ttlMinutes: number,
+    private readonly freight: Freight,
   ) {}
 
   /** Responde 404, e não 403, para não confirmar que o pedido de outra pessoa existe. */
@@ -31,6 +32,10 @@ export class OrderService {
   async create(input: CreateOrderInput, key: string, user: User | null): Promise<{ order: OrderView; created: boolean }> {
     const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
+    // Fora da transação, para não segurar locks enquanto a transportadora responde.
+    const repeated = (await this.db.query('SELECT 1 FROM orders WHERE idempotency_key = $1', [key])).rowCount;
+    const options = repeated ? [] : await this.freight.quote(input.shipping.zip, input.items);
+
     const result = await withTransaction(this.db, async (tx) => {
       // Serializa requisições simultâneas com a mesma chave.
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
@@ -44,9 +49,9 @@ export class OrderService {
 
       const quantities = new Map(input.items.map((i) => [i.variantId, i.quantity]));
       const { rows: variants } = await tx.query<{
-        id: number; size: string; stock: number; name: string; price_cents: number; weight_grams: number;
+        id: number; size: string; stock: number; name: string; price_cents: number;
       }>(
-        `SELECT v.id, v.size, v.stock, p.name, p.price_cents, p.weight_grams
+        `SELECT v.id, v.size, v.stock, p.name, p.price_cents
          FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE v.id = ANY($1::int[]) AND p.active ORDER BY v.id FOR UPDATE OF v`,
         [[...quantities.keys()]],
@@ -62,8 +67,10 @@ export class OrderService {
         throw new AppError(409, 'out_of_stock', `${missing.name} (${missing.size}) ${left}.`);
       }
 
-      const grams = items.reduce((sum, i) => sum + i.weight_grams * i.quantity, 0);
-      const delivery = quote(input.shipping.zip, grams).find((o) => o.service === input.delivery)!;
+      const delivery = options.find((o) => o.service === input.delivery);
+      if (!delivery || (input.expectedShippingCents ?? delivery.priceCents) !== delivery.priceCents) {
+        throw new AppError(409, 'shipping_changed', 'O frete mudou. Confira o novo valor e tente de novo.');
+      }
       const total = delivery.priceCents + items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
       const { rows } = await tx.query(
         `INSERT INTO orders (customer_name, customer_email, customer_phone, shipping, total_cents,

@@ -1423,6 +1423,10 @@
             ],
             "default": "economy",
             "description": "O valor do frete é calculado pela API"
+          },
+          "expectedShippingCents": {
+            "type": "integer",
+            "description": "Frete mostrado na tela. Se mudou, responde 409 shipping_changed"
           }
         }
       },
@@ -1819,6 +1823,13 @@
           "days": {
             "type": "integer",
             "description": "Dias úteis"
+          },
+          "source": {
+            "enum": [
+              "melhor-envio",
+              "estimate"
+            ],
+            "description": "estimate: tabela da loja, quando a transportadora não responde ou não está configurada"
           }
         }
       }

@@ -28,6 +28,7 @@ jobs:
 
   # A loja completa, no navegador.
   e2e:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     env:
       LOGINS_PER_MINUTE: 1000
@@ -38,6 +39,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 5
       - run: cp .env.example .env
       - run: docker compose --profile full up -d --build --wait
       - run: npm run test:e2e

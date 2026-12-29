@@ -11,6 +11,7 @@ import { Checkout } from './Checkout';
 import { History } from './History';
 import { OrderPage } from './OrderPage';
 import { SignIn } from './SignIn';
+import { SignOut } from './SignOut';
 import './styles.css';
 
 function App() {
@@ -39,6 +40,7 @@ function App() {
           <nav aria-label="Conta e sacola">
             {user === null && <NavLink to="/entrar">Entrar</NavLink>}
             {user && <NavLink to="/pedidos">Pedidos</NavLink>}
+            {user && <SignOut className="wide-only" />}
             <NavLink to="/sacola" className="bag" onClick={openBag} aria-haspopup={overlay ? 'dialog' : undefined} aria-expanded={overlay ? open : undefined} aria-label={`Sacola, ${count} ${count === 1 ? 'item' : 'itens'}`}>Sacola <b key={count}>{count}</b></NavLink>
           </nav>
         </div>

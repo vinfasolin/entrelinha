@@ -160,3 +160,12 @@ test('excesso de tentativas e loja fora do ar têm mensagem clara', async ({ pag
   await expect(alert(page)).toContainText('Verifique sua conexão');
   await expect(page.getByLabel('E-mail')).toHaveValue('clarice@example.com');
 });
+
+test('sai da conta pelo topo, sem deixar a página', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'No celular, o botão fica na página de pedidos.');
+  await signUp(page);
+  await page.goto('/produto/camisa-margem');
+  await page.getByRole('banner').getByRole('button', { name: 'Sair' }).click();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Entrar' })).toBeVisible();
+  await expect(page).toHaveURL(/camisa-margem$/);
+});

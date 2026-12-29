@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAccount } from './account';
 import { api, money, type Fulfillment, type Order } from './api';
+import { SignOut } from './SignOut';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
 const STATUS: Record<Order['status'] | Fulfillment, string> = {
@@ -29,7 +30,6 @@ function OrderList({ title, admin }: { title: string; admin: boolean }) {
   // Filtro e página ficam na URL: o botão voltar e links compartilhados funcionam.
   const [params, setParams] = useSearchParams();
   const { user, setUser } = useAccount();
-  const [signOutFailed, setSignOutFailed] = useState(false);
   const status = params.get('status') ?? '';
   const page = Math.max(1, Number(params.get('pagina')) || 1);
   const { data, error, retry } = useLoad(() => api.history({ admin, status, page }), `${admin}|${status}|${page}`);
@@ -47,22 +47,12 @@ function OrderList({ title, admin }: { title: string; admin: boolean }) {
     setParams(query);
   };
 
-  async function signOut() {
-    try {
-      await api.logout();
-      setUser(null);
-    } catch {
-      setSignOutFailed(true);
-    }
-  }
-
   return (
     <div className="wrap page">
       <div className="account">
         <p>{user?.name}</p>
         {user?.role === 'admin' && <Link to={admin ? '/pedidos' : '/admin'}>{admin ? 'Meus pedidos' : 'Todos os pedidos'}</Link>}
-        <button className="link" onClick={signOut}>Sair</button>
-        {signOutFailed && <p role="alert" className="field-error">Não foi possível sair. Tente de novo.</p>}
+        <SignOut className="narrow-only" />
       </div>
       <div className="shelf-head">
         <h1>{title}</h1>

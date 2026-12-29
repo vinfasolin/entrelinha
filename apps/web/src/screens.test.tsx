@@ -95,6 +95,17 @@ describe('catálogo', () => {
     expect(await screen.findByRole('heading', { name: 'Camiseta' })).toBeTruthy();
     await expectAccessible();
   });
+
+  it('busca na API e avisa quando não encontra', async () => {
+    replies['GET /products'] = { body: { data: [product] } };
+    replies['GET /products?q=chap%C3%A9u'] = { body: { data: [] } };
+    show('/');
+    await userEvent.type(screen.getByLabelText('Buscar peças'), 'chapéu');
+    expect(await screen.findByText('Nenhuma peça encontrada.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver todas as peças' }));
+    expect(await screen.findByRole('heading', { name: 'Camiseta' })).toBeTruthy();
+    expect((screen.getByLabelText('Buscar peças') as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('checkout', () => {

@@ -10,16 +10,50 @@ const FILTERS = [
   ['vestuario', 'Vestuário'],
   ['acessorios', 'Acessórios'],
 ] as const;
+const SORTS = [
+  ['', 'Destaques'],
+  ['price_asc', 'Menor preço'],
+  ['price_desc', 'Maior preço'],
+  ['name', 'Nome'],
+] as const;
 /** Peças da folha de abertura, na ordem das notas. */
 const ANNOTATED = ['tee', 'cap', 'tote', 'socks'];
 const tint = (p: Product) => ({ '--piece': p.color }) as CSSProperties;
 
 export function Home() {
   useTitle('Roupas e acessórios');
-  const { data, error, retry } = useLoad(api.products, 'products');
+  const { data, error, retry } = useLoad(() => api.products(), 'products');
+  // Filtros ficam na URL: o botão voltar e links compartilhados funcionam.
   const [params, setParams] = useSearchParams();
   const filter = params.get('categoria') ?? '';
-  const shown = data?.filter((p) => !filter || p.category === filter);
+  const sort = params.get('ordem') ?? '';
+  const search = params.get('busca') ?? '';
+  const change = (name: string, value: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    }, { preventScrollReset: true, replace: name === 'busca' });
+
+  const [typed, setTyped] = useState(search);
+  // Só quando a URL muda por fora, para não apagar o espaço de quem ainda digita.
+  useEffect(() => setTyped((current) => (current.trim() === search ? current : search)), [search]);
+  useEffect(() => {
+    if (typed.trim() === search) return;
+    const timer = setTimeout(() => change('busca', typed.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+
+  const query = new URLSearchParams({
+    ...(filter && { category: filter }), ...(search && { q: search }), ...(sort && { sort }),
+  }).toString();
+  const found = useLoad(() => (query ? api.products(query) : Promise.resolve(null)), query);
+  const result = query ? found.data : data;
+  // Mantém a lista anterior na tela enquanto a nova carrega.
+  const last = useRef(result);
+  if (result) last.current = result;
+  const shown = last.current;
   const annotated = ANNOTATED.flatMap((kind) => data?.find((p) => p.illustration === kind) ?? []);
 
   return (
@@ -48,10 +82,27 @@ export function Home() {
           <h2 id="pecas">Peças</h2>
           <div className="filters" role="group" aria-label="Filtrar por categoria">
             {FILTERS.map(([id, label]) => (
-              <button key={id} aria-pressed={filter === id} onClick={() => setParams(id ? { categoria: id } : {}, { preventScrollReset: true })}>{label}</button>
+              <button key={id} aria-pressed={filter === id} onClick={() => change('categoria', id)}>{label}</button>
             ))}
           </div>
         </div>
+        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); change('busca', typed.trim()); }}>
+          <div className="field">
+            <label htmlFor="busca">Buscar peças</label>
+            <input id="busca" type="search" value={typed} maxLength={80} placeholder="algodão, boné, bolsa…" onChange={(e) => setTyped(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ordem">Ordenar por</label>
+            <select id="ordem" value={sort} onChange={(e) => change('ordem', e.target.value)}>
+              {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div>
+        </form>
+        <p className="hint count" role="status">
+          {search && result && (result.length === 1 ? '1 peça encontrada.' : `${result.length || 'Nenhuma'} ${result.length ? 'peças encontradas' : 'peça encontrada'}.`)}
+        </p>
+        {query && found.error && <Failure message={found.error.message} retry={found.retry} />}
+        {result?.length === 0 && <button className="button secondary" onClick={() => setParams({}, { preventScrollReset: true })}>Ver todas as peças</button>}
         {error && <Failure message={error.message} retry={retry} />}
         {!data && !error && (
           <>
@@ -92,7 +143,7 @@ function Card({ product: p }: { product: Product }) {
 
 export function ProductPage() {
   const { slug = '' } = useParams();
-  const { data: products, error, retry } = useLoad(api.products, 'products');
+  const { data: products, error, retry } = useLoad(() => api.products(), 'products');
   const product = products?.find((p) => p.slug === slug);
   useTitle(product?.name ?? 'Peça');
   if (error) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;

@@ -68,7 +68,7 @@ export const api = {
   },
   transactions: (id: string) => call<Transaction[]>(`/orders/${encodeURIComponent(id)}/payments`),
   config: () => call<{ gateway: string; simulationEnabled: boolean }>('/config'),
-  products: () => call<Product[]>('/products'),
+  products: (query = '') => call<Product[]>(`/products${query && `?${query}`}`),
   product: (slug: string) => call<Product>(`/products/${encodeURIComponent(slug)}`),
   order: (id: string) => call<Order>(`/orders/${encodeURIComponent(id)}`),
   createOrder: (payload: OrderPayload, key: string) => post<Order>('/orders', payload, { 'Idempotency-Key': key }),

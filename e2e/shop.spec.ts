@@ -105,6 +105,13 @@ test('filtra as peças', async ({ page }) => {
   await page.getByRole('button', { name: 'Acessórios' }).click();
   await expect(cards).toHaveCount(3);
   await expect(page).toHaveURL(/categoria=acessorios/);
+  await page.getByLabel('Ordenar por').selectOption('Menor preço');
+  await expect(cards.first()).toContainText('Meia Ponto e Vírgula');
+  await page.getByLabel('Buscar peças').fill('bone');
+  await expect(cards).toHaveCount(1);
+  await expect(page.getByText('1 peça encontrada.')).toBeVisible();
+  await page.reload();
+  await expect(cards).toHaveCount(1);
 });
 
 test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {

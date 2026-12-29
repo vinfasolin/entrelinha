@@ -120,6 +120,10 @@ footer p:last-child { font: italic 1.1rem/1.4 var(--notes); }
 .filters button { background: none; border: 0; border-radius: 2rem; padding: 0.6rem 1.1rem; min-height: 2.75rem; }
 .filters button:hover { background: var(--wash); }
 .filters button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.search { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.search label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+@media (min-width: 40rem) { .search { grid-template-columns: minmax(0, 1fr) 13rem; } .search .field { grid-column: auto; } }
+.count:not(:empty) { margin-bottom: 1rem; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1rem; }
 .card a { display: block; text-decoration: none; }
 .plate { background: color-mix(in oklab, var(--piece, #ccd7e6) 24%, white); display: grid; place-items: center; aspect-ratio: 4 / 5; border-radius: 0.5rem; overflow: hidden; }

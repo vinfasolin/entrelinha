@@ -43,6 +43,7 @@ test('senha fraca é recusada, os requisitos são marcados ao digitar, e corrigi
   await expect(met).toHaveCount(5);
   await page.getByRole('button', { name: 'Mostrar senha' }).click();
   await expect(page.getByLabel('Senha')).toHaveAttribute('type', 'text');
+  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
   await page.getByLabel('Senha').press('Enter');
   await expect(page.getByRole('heading', { name: 'Meus pedidos' })).toBeVisible();
   await expect(page.getByText(person.name)).toBeVisible();

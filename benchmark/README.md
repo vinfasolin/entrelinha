@@ -1,5 +1,7 @@
 # Node.js × Rust: a mesma API, medida
 
+> **Os números abaixo são de 28/12/2026**, antes de as duas APIs ganharem busca, fotos, frete e envio. As respostas foram comparadas de novo na versão atual; o desempenho ainda não foi medido de novo.
+
 **Conclusão:** a API em Rust atendeu de 2,1 a 5,6 vezes mais requisições por segundo e usou bem menos memória. Para quem compra, a diferença quase desaparece: pedido e Pix levaram 256 ms em Node e 242 ms em Rust, porque o tempo é dominado pelo gateway de pagamento.
 
 Para uma loja deste porte, Node atende com folga e é a stack da vaga. Rust passa a compensar quando o volume, ou o custo de memória por instância, é o problema.
@@ -43,7 +45,7 @@ Criar o pedido e gerar o Pix, uma compra por vez, com o gateway simulado demoran
 
 ## O que é igual e o que não é
 
-As duas APIs usam o mesmo banco, o mesmo SQL nas operações principais, o mesmo total de conexões e o mesmo contrato. `parity.mjs` compara 93 respostas (status, corpo, cabeçalhos e cookies) e todas coincidem.
+As duas APIs usam o mesmo banco, o mesmo SQL nas operações principais, o mesmo total de conexões e o mesmo contrato. `parity.mjs` compara 154 respostas (status, corpo, cabeçalhos e cookies) e todas coincidem.
 
 O teste compara duas implementações completas, e não só as linguagens. Estas diferenças pesam no resultado:
 

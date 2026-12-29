@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFirstPiece, buy, fillCheckout, restock, sendWebhook, setGateway, signUp, sql } from './helpers';
+import { addFirstPiece, buy, fillCheckout, openAccount, restock, sendWebhook, setGateway, signOut, signUp, sql } from './helpers';
 
 test.beforeEach(({ page }) => {
   restock();
@@ -143,6 +143,7 @@ test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {
   await expect(visitor.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible();
   await other.close();
 
+  await openAccount(page);
   await page.getByRole('link', { name: 'Pedidos', exact: true }).click();
   await expect(page.locator('.orders li')).toHaveCount(1);
   await page.getByLabel('Situação').selectOption('Pago');
@@ -151,7 +152,7 @@ test('conta: histórico, sessão e privacidade', async ({ page, browser }) => {
   await expect(page.getByRole('heading', { name: 'Área restrita' })).toBeVisible();
 
   await page.goto('/pedidos');
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.getByLabel('E-mail').fill(person.email);
   await page.getByLabel('Senha').fill('senha errada aqui');

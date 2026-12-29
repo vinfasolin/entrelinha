@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addFirstPiece, checkScreen, newPerson, signUp, sql } from './helpers';
+import { addFirstPiece, checkScreen, newPerson, openAccount, signOut, signUp, sql } from './helpers';
 
 const alert = (page: Page) => page.getByRole('alert');
 
@@ -51,7 +51,7 @@ test('senha fraca é recusada, os requisitos são marcados ao digitar, e corrigi
 
 test('e-mail já cadastrado é avisado, e dá para entrar sem digitar de novo', async ({ page }) => {
   const person = await signUp(page);
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await page.getByRole('button', { name: 'Criar uma conta' }).click();
   await page.getByLabel('Nome completo').fill(person.name);
   await page.getByLabel('E-mail').fill(person.email.toUpperCase());
@@ -93,7 +93,7 @@ test('clique duplo em criar conta cadastra uma vez só', async ({ page }) => {
 
 test('entrar no meio da compra volta à sacola, com as peças e os dados', async ({ page }) => {
   const person = await signUp(page);
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await addFirstPiece(page);
   await page.getByRole('link', { name: 'Finalizar compra' }).click();
@@ -129,7 +129,7 @@ test('sessão vencida leva ao login e, depois, de volta aos pedidos', async ({ p
 test('depois de sair, o botão voltar não mostra os pedidos', async ({ page }) => {
   await page.goto('/');
   await signUp(page);
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Meus pedidos' })).toBeHidden();
@@ -139,7 +139,7 @@ test('depois de sair, o botão voltar não mostra os pedidos', async ({ page }) 
 
 test('link de login malicioso não leva a outro site', async ({ page }) => {
   const person = await signUp(page);
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.goto('/entrar?voltar=//example.org/roubo');
   await signIn(page, person.email, person.password);
@@ -161,11 +161,14 @@ test('excesso de tentativas e loja fora do ar têm mensagem clara', async ({ pag
   await expect(page.getByLabel('E-mail')).toHaveValue('clarice@example.com');
 });
 
-test('sai da conta pelo topo, sem deixar a página', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'No celular, o botão fica na página de pedidos.');
+test('sai da conta de qualquer página, sem deixá-la', async ({ page }) => {
   await signUp(page);
   await page.goto('/produto/camisa-margem');
+  await openAccount(page);
   await page.getByRole('banner').getByRole('button', { name: 'Sair' }).click();
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Entrar' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sair' })).toBeHidden();
+  const menu = page.getByRole('button', { name: 'Abrir menu' });
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Entrar/ })).toBeVisible();
   await expect(page).toHaveURL(/camisa-margem$/);
 });

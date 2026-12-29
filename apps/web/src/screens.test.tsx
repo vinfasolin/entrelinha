@@ -8,6 +8,7 @@ import { AccountProvider } from './account';
 import { CartProvider } from './cart';
 import { Home } from './Catalog';
 import { Checkout } from './Checkout';
+import { Header } from './Header';
 import { History } from './History';
 import { OrderPage } from './OrderPage';
 import { safePath, SignIn } from './SignIn';
@@ -61,10 +62,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = (path: string) =>
+const show = (path: string, { header = false } = {}) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <AccountProvider><CartProvider>
+        {header && <Header />}
         <main>
           <Routes>
             <Route index element={<Home />} />
@@ -270,8 +272,9 @@ describe('conta', () => {
     replies['GET /auth/me'] = { body: { data: { name: 'Clarice', email: 'c@example.com', role: 'customer' } } };
     replies['GET /orders?page=1'] = { body: { data: [], pagination: { page: 1, pageSize: 10, total: 0 } } };
     replies['POST /auth/logout'] = { status: 500, body: { error: { message: 'Erro.' } } };
-    show('/pedidos');
-    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    show('/pedidos', { header: true });
+    await userEvent.click(await screen.findByRole('button', { name: /^Minha conta/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sair' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível sair. Tente de novo.');
     expect(screen.getByRole('heading', { name: 'Meus pedidos' })).toBeTruthy();
   });

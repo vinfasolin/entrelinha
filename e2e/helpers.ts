@@ -63,6 +63,18 @@ export async function signUp(page: Page) {
   return person;
 }
 
+/** Pedidos e Sair: no menu da conta em telas largas, no menu lateral nas demais. */
+export async function openAccount(page: Page) {
+  const menu = page.getByRole('button', { name: 'Abrir menu' });
+  const account = page.getByRole('button', { name: /^Minha conta/ });
+  await expect(menu.or(account)).toBeVisible();
+  await menu.or(account).click();
+}
+export async function signOut(page: Page) {
+  await openAccount(page);
+  await page.getByRole('button', { name: 'Sair' }).click();
+}
+
 /** Regras que toda tela precisa cumprir, em qualquer largura. */
 export async function checkScreen(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));

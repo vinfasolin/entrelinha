@@ -76,6 +76,7 @@ npm run test:e2e
 | `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
 | `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
 | `e2e/gallery.spec.ts` | **Fotos**: carrossel por setas, miniaturas e teclado, lupa que segue o mouse, foto ampliada no toque e carrossel de outras peças |
+| `e2e/menu.spec.ts` | **Menu**: categorias, busca, conta e menu lateral do celular, em seis larguras |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAccount } from './account';
 import { api, money, type Fulfillment, type Order } from './api';
-import { SignOut } from './SignOut';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
 const STATUS: Record<Order['status'] | Fulfillment, string> = {
@@ -52,7 +51,6 @@ function OrderList({ title, admin }: { title: string; admin: boolean }) {
       <div className="account">
         <p>{user?.name}</p>
         {user?.role === 'admin' && <Link to={admin ? '/pedidos' : '/admin'}>{admin ? 'Meus pedidos' : 'Todos os pedidos'}</Link>}
-        <SignOut className="narrow-only" />
       </div>
       <div className="shelf-head">
         <h1>{title}</h1>

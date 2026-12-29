@@ -116,7 +116,7 @@ export function Home() {
 
 /** Duas peças em página dupla, como em uma revista. */
 function Editorial({ products }: { products: Product[] }) {
-  const spread = [['camisa-margem', 1], ['bolsa-biblioteca', 1]] as const;
+  const spread = [['camisa-margem', 2], ['bolsa-biblioteca', 1]] as const;
   return (
     <section className="wrap editorial" aria-label="Em detalhe">
       {spread.map(([slug, index]) => {

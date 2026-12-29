@@ -114,12 +114,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: b
 /* Página dupla */
 .editorial { display: grid; gap: 3rem; padding-bottom: clamp(3.5rem, 9vw, 7.5rem); }
 .editorial a { display: block; text-decoration: none; }
-.editorial img { display: block; width: 100%; height: auto; }
+.editorial img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
 .editorial h2 { margin-top: 1.25rem; font-size: clamp(2.2rem, 5vw, 3.6rem); }
 .editorial a:hover h2 { text-decoration: underline; text-decoration-thickness: 1px; }
 .editorial p { max-width: 38ch; margin-top: 0.6rem; }
 @media (min-width: 48rem) {
-  .editorial { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(2rem, 6vw, 6rem); align-items: end; }
+  .editorial { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 }
 .how { background: var(--wash); padding-block: clamp(2.5rem, 6vw, 4rem); }
 .how dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
@@ -205,6 +205,13 @@ input::placeholder { color: var(--muted); opacity: 0.75; }
 input:not([type='radio']):focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: 0; border-color: var(--ink); }
 [aria-invalid='true'] { border-color: var(--margin) !important; background-color: #fef6f6 !important; }
 .field-error { color: var(--margin); font-size: 0.92rem; margin-top: 0.35rem; }
+.with-action { position: relative; }
+.with-action input { padding-right: 3.5rem; }
+.with-action button { position: absolute; right: 0.15rem; top: 0; display: grid; place-items: center; width: 2.9rem; height: 100%; padding: 0; border: 0; background: none; color: var(--muted); }
+.with-action button:hover { color: var(--ink); }
+.with-action button:focus-visible { outline-offset: -4px; }
+/* O Edge desenha um olho próprio, que ficaria ao lado do nosso. */
+input::-ms-reveal { display: none; }
 .field .hint { margin-top: 0.35rem; }
 
 /* Sacola */

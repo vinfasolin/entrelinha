@@ -27,7 +27,7 @@ const shipped = (status: string, trackingCode: string | null = null) => ({
 });
 const product = {
   slug: 'camiseta', name: 'Camiseta', category: 'vestuario', description: '', composition: '', care: '',
-  priceCents: 8990, illustration: 'tee', color: '#d6404b', variants: [{ id: 1, size: 'M', stock: 3 }],
+  priceCents: 8990, photos: [{ url: '/fotos/a.webp', thumbUrl: '/fotos/a-720.webp', alt: 'Camiseta rosa' }], variants: [{ id: 1, size: 'M', stock: 3 }],
 };
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ async function expectAccessible() {
 }
 const fillBag = () =>
   localStorage.setItem('entrelinha:sacola', JSON.stringify([
-    { variantId: 1, slug: 'camiseta', name: 'Camiseta', size: 'M', priceCents: 8990, quantity: 1, stock: 3, illustration: 'tee', color: '#d6404b' },
+    { variantId: 1, slug: 'camiseta', name: 'Camiseta', size: 'M', priceCents: 8990, quantity: 1, stock: 3, photo: '/fotos/a-720.webp' },
   ]));
 /** Rua, bairro, cidade e UF chegam pelo CEP. */
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {

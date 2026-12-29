@@ -3,7 +3,7 @@ import type { ShippingOption } from './api';
 
 export interface CartItem {
   variantId: number; slug: string; name: string; size: string; priceCents: number; quantity: number; stock: number;
-  illustration: string; color: string;
+  photo: string;
 }
 export const MAX_PER_ITEM = 10;
 

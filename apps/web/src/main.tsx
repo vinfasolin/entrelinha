@@ -1,6 +1,5 @@
-import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/bodoni-moda/opsz.css';
 import '@fontsource-variable/figtree';
-import '@fontsource-variable/newsreader/wght-italic.css';
 import { StrictMode, useEffect, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';

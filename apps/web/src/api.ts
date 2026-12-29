@@ -1,7 +1,9 @@
+/** `url` serve à lupa; `thumbUrl`, às listas. */
+export interface Photo { url: string; thumbUrl: string; alt: string }
 export interface Variant { id: number; size: string; stock: number }
 export interface Product {
   slug: string; name: string; category: 'vestuario' | 'acessorios'; description: string;
-  composition: string; care: string; priceCents: number; illustration: string; color: string; variants: Variant[];
+  composition: string; care: string; priceCents: number; photos: Photo[]; variants: Variant[];
 }
 export type Fulfillment = 'preparing' | 'shipped' | 'delivered';
 export interface Order {

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, money, type Product } from './api';
 import { DeliveryOptions, ZipField } from './Bag';
 import { useCart } from './cart';
-import { Illustration } from './Illustration';
+import { Arrow, Gallery, glide } from './Gallery';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 import { useQuote } from './useDelivery';
 
@@ -18,9 +18,6 @@ const SORTS = [
   ['price_desc', 'Maior preço'],
   ['name', 'Nome'],
 ] as const;
-/** Peças da folha de abertura, na ordem das notas. */
-const ANNOTATED = ['tee', 'cap', 'tote', 'socks'];
-const tint = (p: Product) => ({ '--piece': p.color }) as CSSProperties;
 
 export function Home() {
   useTitle('Roupas e acessórios');
@@ -56,28 +53,16 @@ export function Home() {
   const last = useRef(result);
   if (result) last.current = result;
   const shown = last.current;
-  const annotated = ANNOTATED.flatMap((kind) => data?.find((p) => p.illustration === kind) ?? []);
 
   return (
     <>
-      <section className="pad">
+      <section className="hero">
         <div className="wrap">
-          <div className="pad-text">
-            <h1>Roupa para quem lê até a nota de rodapé</h1>
-            <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
-            <a className="button" href="#pecas">Ver as peças</a>
-          </div>
-          <ol className="look" aria-label="Peças em destaque">
-            {annotated.map((p) => (
-              <li key={p.slug} className={`look-${p.illustration}`}>
-                <Link to={`/produto/${p.slug}`}>
-                  <Illustration kind={p.illustration} color={p.color} />
-                  <span className="note"><span>{p.name}</span> <span>{money(p.priceCents)}</span></span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <h1>Roupa para quem lê até a nota de rodapé</h1>
+          <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
+          <a className="button light" href="#pecas">Ver as peças</a>
         </div>
+        <img src="/fotos/moletom-capitulo-um-2.webp" srcSet="/fotos/moletom-capitulo-um-2-720.webp 720w, /fotos/moletom-capitulo-um-2.webp 1600w" sizes="(min-width: 56rem) 50vw, 100vw" alt="" width="1600" height="2000" fetchPriority="high" />
       </section>
       <section className="wrap shelf" aria-labelledby="pecas">
         <div className="shelf-head">
@@ -114,6 +99,7 @@ export function Home() {
         )}
         <ul className="grid">{shown?.map((p) => <Card key={p.slug} product={p} />)}</ul>
       </section>
+      {data && <Editorial products={data} />}
       <section className="how">
         <div className="wrap">
           <h2>Como funciona a compra</h2>
@@ -128,13 +114,36 @@ export function Home() {
   );
 }
 
+/** Duas peças em página dupla, como em uma revista. */
+function Editorial({ products }: { products: Product[] }) {
+  const spread = [['camisa-margem', 1], ['bolsa-biblioteca', 1]] as const;
+  return (
+    <section className="wrap editorial" aria-label="Em detalhe">
+      {spread.map(([slug, index]) => {
+        const p = products.find((item) => item.slug === slug);
+        const photo = p?.photos[index];
+        return p && photo && (
+          <Link key={slug} to={`/produto/${slug}`}>
+            <img src={photo.url} srcSet={`${photo.thumbUrl} 720w, ${photo.url} 1600w`} sizes="(min-width: 48rem) 50vw, 100vw" alt="" width="1600" height="2000" loading="lazy" />
+            <h2>{p.name}</h2>
+            <p>{p.description}</p>
+          </Link>
+        );
+      })}
+    </section>
+  );
+}
+
 function Card({ product: p }: { product: Product }) {
   const soldOut = p.variants.every((v) => v.stock === 0);
   const sizes = p.variants.filter((v) => v.stock > 0).map((v) => v.size).join(', ');
   return (
-    <li className="card" style={tint(p)}>
+    <li className="card">
       <Link to={`/produto/${p.slug}`}>
-        <div className="plate"><Illustration kind={p.illustration} color={p.color} /></div>
+        <div className="plate">
+          {/* A segunda foto aparece ao passar o mouse. */}
+          {p.photos.slice(0, 2).map((photo) => <img key={photo.url} src={photo.thumbUrl} alt="" width="720" height="900" loading="lazy" />)}
+        </div>
         <h3>{p.name}</h3>
         <p className="card-price">{soldOut ? 'Esgotado' : money(p.priceCents)}</p>
         {!soldOut && <p className="hint">Tamanho {sizes}</p>}
@@ -154,15 +163,39 @@ export function ProductPage() {
     return <div className="wrap page notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;
   const others = products.filter((p) => p !== product);
   const start = products.indexOf(product);
-  const related = [0, 1, 2].map((i) => others[(start + i) % others.length]!);
+  const related = others.map((_, i) => others[(start + i) % others.length]!);
   return (
     <>
       <ProductDetail key={slug} product={product} />
-      <section className="wrap shelf" aria-labelledby="outras">
-        <h2 id="outras">Outras peças</h2>
-        <ul className="grid related">{related.map((p) => <Card key={p.slug} product={p} />)}</ul>
-      </section>
+      <Related key={`outras-${slug}`} products={related} />
     </>
+  );
+}
+
+/** Carrossel com as outras peças da loja. */
+function Related({ products }: { products: Product[] }) {
+  const rail = useRef<HTMLUListElement>(null);
+  const [edge, setEdge] = useState<'start' | 'end' | null>('start');
+  function move(direction: 1 | -1) {
+    const list = rail.current!;
+    const step = list.firstElementChild!.getBoundingClientRect().width;
+    list.scrollBy({ left: direction * step, behavior: glide() });
+  }
+  function onScroll() {
+    const { scrollLeft, clientWidth, scrollWidth } = rail.current!;
+    setEdge(scrollLeft < 8 ? 'start' : scrollLeft + clientWidth > scrollWidth - 8 ? 'end' : null);
+  }
+  return (
+    <section className="wrap shelf" aria-labelledby="outras" aria-roledescription="carrossel">
+      <div className="shelf-head">
+        <h2 id="outras">Outras peças</h2>
+        <div className="rail-arrows">
+          <button className="arrow previous" onClick={() => move(-1)} disabled={edge === 'start'} aria-label="Peças anteriores"><Arrow /></button>
+          <button className="arrow next" onClick={() => move(1)} disabled={edge === 'end'} aria-label="Próximas peças"><Arrow /></button>
+        </div>
+      </div>
+      <ul className="rail" ref={rail} onScroll={onScroll}>{products.map((p) => <Card key={p.slug} product={p} />)}</ul>
+    </section>
   );
 }
 
@@ -182,14 +215,14 @@ function ProductDetail({ product: p }: { product: Product }) {
 
   function addToBag() {
     if (!variant) return setMessage('choose');
-    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, illustration: p.illustration, color: p.color });
+    add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, photo: p.photos[0]?.thumbUrl ?? '' });
     setMessage('added');
     setOpen(true);
   }
 
   return (
-    <article className="product" style={tint(p)}>
-      <div className="stage"><Illustration kind={p.illustration} color={p.color} /></div>
+    <article className="wrap product">
+      <Gallery photos={p.photos} name={p.name} />
       <div className="product-info">
         <Link className="back" to="/">Todas as peças</Link>
         <h1>{p.name}</h1>

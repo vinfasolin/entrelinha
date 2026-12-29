@@ -1,10 +1,9 @@
-import { useEffect, useId, useRef, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 import { money, type ShippingOption } from './api';
 import { MAX_PER_ITEM, total, useCart } from './cart';
 import { Field } from './Field';
 import { formatZip } from './format';
-import { Illustration } from './Illustration';
 import { Failure } from './ui';
 import { useQuote } from './useDelivery';
 
@@ -25,8 +24,8 @@ export function BagItems({ disabled = false }: { disabled?: boolean }) {
   return (
     <ul ref={list}>
       {items.map((i) => (
-        <li key={i.variantId} style={{ '--piece': i.color } as CSSProperties}>
-          <Link className="thumb" to={`/produto/${i.slug}`} tabIndex={-1} aria-hidden="true"><Illustration kind={i.illustration} color={i.color} /></Link>
+        <li key={i.variantId}>
+          <Link className="thumb" to={`/produto/${i.slug}`} tabIndex={-1} aria-hidden="true"><img src={i.photo} alt="" width="720" height="900" /></Link>
           <div><Link to={`/produto/${i.slug}`}>{i.name}</Link><small>Tamanho {i.size}</small></div>
           <span className="amount">{money(i.priceCents * i.quantity)}</span>
           <div className="stepper">

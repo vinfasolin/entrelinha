@@ -5,7 +5,7 @@ import { formatPhone, formatZip } from './format';
 import { describeOrder } from './order-status';
 import type { Order } from './api';
 
-const item: CartItem = { variantId: 1, slug: 'a', name: 'A', size: 'M', priceCents: 1000, quantity: 2, stock: 3, illustration: 'tee', color: '#d6404b' };
+const item: CartItem = { variantId: 1, slug: 'a', name: 'A', size: 'M', priceCents: 1000, quantity: 2, stock: 3, photo: '/fotos/a.webp' };
 
 describe('sacola', () => {
   it('soma repetidos e respeita o estoque', () => {

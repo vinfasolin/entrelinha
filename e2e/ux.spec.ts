@@ -87,3 +87,13 @@ test('a página inicial não pula enquanto carrega', async ({ page, browserName 
   // 0,1 é o limite de "bom" nas Core Web Vitals.
   expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.1);
 });
+
+test('o valor a pagar só aparece no botão com o frete somado', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await expect(page.getByText('Subtotal', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pagar com Pix', exact: true })).toBeVisible();
+  await fillCheckout(page);
+  await expect(page.getByText('Subtotal', { exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Pagar R\$\s102,80 com Pix/ })).toBeVisible();
+});

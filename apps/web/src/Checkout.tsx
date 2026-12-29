@@ -122,7 +122,7 @@ export function Checkout() {
           <dl className="totals">
             <div><dt>Peças</dt><dd>{money(total(items))}</dd></div>
             <div><dt>Entrega</dt><dd>{chosen ? money(chosen.priceCents) : 'Informe o CEP'}</dd></div>
-            <div className="total"><dt>Total</dt><dd>{money(amount)}</dd></div>
+            <div className="total"><dt>{chosen ? 'Total' : 'Subtotal'}</dt><dd>{money(amount)}</dd></div>
           </dl>
         </section>
         <form ref={form} onSubmit={submit} noValidate>
@@ -140,7 +140,7 @@ export function Checkout() {
             {quote.options?.map((o) => (
               <label key={o.service}>
                 <input type="radio" name="delivery" checked={chosen === o} onChange={() => setDelivery(o.service)} />
-                <span>{o.name}<small>Até {o.days} {o.days === 1 ? 'dia útil' : 'dias úteis'}</small></span>
+                <span>{o.service === 'express' ? 'Expressa' : 'Econômica'}<small>{o.source === 'melhor-envio' && `${o.name} dos Correios, `}{o.source === 'melhor-envio' ? 'até' : 'Até'} {o.days} {o.days === 1 ? 'dia útil' : 'dias úteis'}</small></span>
                 <strong>{money(o.priceCents)}</strong>
               </label>
             ))}
@@ -151,7 +151,7 @@ export function Checkout() {
           {failure && <div className="notice error" role="alert"><p>{failure}</p></div>}
           <div className="pay">
             <button className="button" disabled={sending}>
-              {sending ? 'Gerando o Pix…' : `Pagar ${money(amount)} com Pix`}
+              {sending ? 'Gerando o Pix…' : chosen ? `Pagar ${money(amount)} com Pix` : 'Pagar com Pix'}
             </button>
             <p className="hint">Ambiente de testes: nenhum valor é cobrado. Use dados fictícios.</p>
           </div>

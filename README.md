@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 ## Tecnologias
 
@@ -58,6 +58,8 @@ npm test
 
 Os testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
 
+#### UI e UX com Playwright
+
 Os testes de ponta a ponta usam a loja completa rodando no Docker e criam contas e pedidos nela:
 
 ```bash
@@ -66,7 +68,19 @@ LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up 
 npm run test:e2e
 ```
 
-Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas, envio e administração em desktop, Android e iPhone emulados. Também conferem acessibilidade (axe, WCAG 2.2 AA), rolagem horizontal e tamanho dos alvos de toque em cinco larguras, de 320 a 1440 px.
+| Arquivo | O que verifica |
+|---|---|
+| `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
+| `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
+| `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
+
+Os dois primeiros rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
+
+```bash
+npx playwright show-report
+```
+
+O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
 
 ## Variáveis de ambiente
 
@@ -159,8 +173,14 @@ Para enviar um aviso pelo sandbox, em desenvolvimento:
 
 ```bash
 curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: application/json' \
-  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 89.90, "status": "approved"}'
+  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 102.80, "status": "approved"}'
 ```
+
+### CEP e frete
+
+- **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
+- **Frete:** calculado pela própria API, por região e peso, a partir de São Paulo. **Os valores e prazos são estimativas, não uma cotação de transportadora**: os Correios exigem contrato para usar a API de preços, e o Melhor Envio exige conta e token. A tabela fica em `modules/shipping/rates.ts`.
+- **O valor cobrado é sempre recalculado ao criar o pedido.** O cliente envia só o tipo de entrega.
 
 ## Decisões de arquitetura
 
@@ -179,7 +199,7 @@ e2e/               testes no navegador
 - **Uma cobrança ativa por pedido**, garantida por índice único parcial, mesmo com cliques simultâneos.
 - **Estoque reservado com lock de linha** e `CHECK (stock >= 0)` como última barreira.
 - **A chamada ao gateway fica fora da transação**, para não segurar locks enquanto a rede responde.
-- **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante e quantidade.
+- **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante, quantidade e tipo de entrega.
 - **Na dúvida, não aprova**: timeout, resposta inesperada ou pedido vencido nunca resultam em `paid`.
 
 - **Senhas com scrypt** e sessão em cookie `HttpOnly`, `SameSite=Lax`. O banco guarda só o hash do token.
@@ -193,6 +213,7 @@ e2e/               testes no navegador
 
 - Pedidos feitos sem conta são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
 - Não há confirmação de e-mail nem recuperação de senha.
+- O frete usa uma tabela estimada, sem cotação de transportadora.
 - Os limites por IP ficam na memória de cada processo.
 - Se a API cair durante a criação do Pix, a cobrança pode existir no gateway sem registro do id. A tentativa é marcada como falha após 1 minuto e pode ser refeita.
 
@@ -204,6 +225,8 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 |---|---|---|
 | GET | `/api/v1/products?category=&q=&sort=` | Lista, busca e ordena produtos |
 | GET | `/api/v1/products/:slug` | Detalha um produto |
+| GET | `/api/v1/shipping/address/:zip` | Busca o endereço pelo CEP |
+| GET | `/api/v1/shipping/quote?zip=&items=1:2` | Calcula o frete dos itens (`variante:quantidade`) |
 | POST | `/api/v1/orders` | Cria o pedido |
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
 | POST | `/api/v1/orders/:id/payments` | Gera o Pix |
@@ -223,7 +246,8 @@ curl -X POST http://localhost:3333/api/v1/orders \
   -H 'Idempotency-Key: 3f0c8a52-6a0e-4c0e-9d57-0d3a4c1b7e11' \
   -d '{
     "customer": {"name": "Clarice Teste", "email": "clarice@example.com", "phone": "11912345678"},
-    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "city": "São Paulo", "state": "SP"},
+    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "district": "Bela Vista", "city": "São Paulo", "state": "SP"},
+    "delivery": "economy",
     "items": [{"variantId": 1, "quantity": 1}]
   }'
 ```
@@ -233,11 +257,12 @@ curl -X POST http://localhost:3333/api/v1/orders \
   "data": {
     "id": "8d1cda2e-f049-42ca-8838-9ae2ab2a3b43",
     "status": "awaiting_payment",
-    "totalCents": 8990,
+    "totalCents": 10280,
     "expiresAt": "2026-12-28T20:54:00.000Z",
     "createdAt": "2026-12-28T20:39:00.000Z",
     "customerEmail": "c•••@example.com",
     "items": [{"productName": "Camiseta Nota de Rodapé", "size": "P", "unitPriceCents": 8990, "quantity": 1}],
+    "delivery": {"service": "economy", "priceCents": 1290, "days": 4},
     "fulfillment": null,
     "recipient": null,
     "payment": null

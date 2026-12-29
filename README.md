@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo, sacola, checkout com Pix em ambiente de testes, acompanhamento do pedido, contas com histórico e área administrativa. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 ## Tecnologias
 
@@ -41,7 +41,7 @@ npm run dev:web       # http://localhost:5173
 
 ### Conta de administrador
 
-Crie uma conta pela loja e promova-a:
+O administrador vê todos os pedidos e registra envio e entrega. Crie uma conta pela loja e promova-a:
 
 ```bash
 npm run user:admin -- email@exemplo.com
@@ -66,7 +66,7 @@ LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up 
 npm run test:e2e
 ```
 
-Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas e administração em desktop, Android e iPhone emulados. Também conferem acessibilidade (axe, WCAG 2.2 AA), rolagem horizontal e tamanho dos alvos de toque em cinco larguras, de 320 a 1440 px.
+Eles percorrem compra, recusa, cancelamento, gateway fora do ar, webhook, contas, envio e administração em desktop, Android e iPhone emulados. Também conferem acessibilidade (axe, WCAG 2.2 AA), rolagem horizontal e tamanho dos alvos de toque em cinco larguras, de 320 a 1440 px.
 
 ## Variáveis de ambiente
 
@@ -137,6 +137,8 @@ sacola → POST /orders            reserva o estoque       pedido: awaiting_paym
             declined             pagamento: declined     pedido continua aberto para nova tentativa
        → cancelamento            gateway: /cancel        estoque devolvido
        → prazo esgotado          pedido: expired         estoque devolvido
+
+pedido pago → envio: preparing → shipped → delivered     registrado pelo administrador
 ```
 
 ### O staging não guarda estado
@@ -182,6 +184,9 @@ e2e/               testes no navegador
 
 - **Senhas com scrypt** e sessão em cookie `HttpOnly`, `SameSite=Lax`. O banco guarda só o hash do token.
 - **Pedido de outra conta responde 404**, e não 403, para não confirmar que ele existe.
+- **O envio tem estado próprio**, separado do pagamento. Uma `CHECK` garante que só pedido pago tem envio, e cada etapa só pode vir da anterior.
+- **O endereço só aparece** para o dono do pedido, com conta, e para administradores.
+- **A busca acontece no banco**, com `unaccent`, e a ordenação usa uma lista fechada de opções.
 - **Cada resposta traz `X-Request-Id`**, o mesmo id dos logs estruturados.
 
 ### Limitações conhecidas
@@ -193,19 +198,20 @@ e2e/               testes no navegador
 
 ## API
 
-Especificação OpenAPI 3.1 em `GET /api/v1/openapi.json`.
+Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333, em desenvolvimento), com link no rodapé da loja. A especificação OpenAPI 3.1 está em `GET /api/v1/openapi.json`.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/api/v1/products?category=` | Lista produtos |
+| GET | `/api/v1/products?category=&q=&sort=` | Lista, busca e ordena produtos |
 | GET | `/api/v1/products/:slug` | Detalha um produto |
 | POST | `/api/v1/orders` | Cria o pedido |
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
 | POST | `/api/v1/orders/:id/payments` | Gera o Pix |
 | POST | `/api/v1/orders/:id/cancel` | Cancela o pedido |
 | GET | `/api/v1/orders/:id/payments` | Transações do pedido, com a trilha de estados |
-| GET | `/api/v1/orders?status=&page=&pageSize=` | Histórico da conta |
+| GET | `/api/v1/orders?status=&fulfillment=&page=&pageSize=` | Histórico da conta |
 | GET | `/api/v1/admin/orders` | Todos os pedidos, só para administradores |
+| POST | `/api/v1/admin/orders/:id/fulfillment` | Registra envio ou entrega, só para administradores |
 | POST | `/api/v1/auth/register`, `/login`, `/logout` | Conta e sessão |
 | GET | `/api/v1/auth/me` | Conta atual |
 | POST | `/api/v1/webhooks/payments` | Avisos assinados do gateway |
@@ -232,6 +238,8 @@ curl -X POST http://localhost:3333/api/v1/orders \
     "createdAt": "2026-12-28T20:39:00.000Z",
     "customerEmail": "c•••@example.com",
     "items": [{"productName": "Camiseta Nota de Rodapé", "size": "P", "unitPriceCents": 8990, "quantity": 1}],
+    "fulfillment": null,
+    "recipient": null,
     "payment": null
   }
 }

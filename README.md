@@ -93,6 +93,7 @@ O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nes
 | `GATEWAY_BASE_URL`, `GATEWAY_TOKEN` | Endereço e token do gateway. O token só é lido pelo backend |
 | `GATEWAY_TIMEOUT_MS` | Tempo limite das chamadas ao gateway |
 | `SANDBOX_PORT`, `SANDBOX_TOKEN` | Porta e token fictício do sandbox local |
+| `WEBHOOK_URL` | Para onde o sandbox local envia os avisos de pagamento |
 | `DOCKER_GATEWAY_BASE_URL` | Endereço do gateway usado pela API dentro do Docker |
 | `WEBHOOK_SECRET` | Segredo que assina os webhooks. Vazio desliga a rota |
 | `COOKIE_SECURE` | `true` quando a loja estiver em HTTPS |

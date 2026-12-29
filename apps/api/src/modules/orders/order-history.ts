@@ -3,22 +3,23 @@ import type { Db } from '../../db/pool.js';
 
 export const historyQuery = z.object({
   status: z.enum(['awaiting_payment', 'paid', 'cancelled', 'expired']).optional(),
+  fulfillment: z.enum(['preparing', 'shipped', 'delivered']).optional(),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
 });
 type HistoryQuery = z.infer<typeof historyQuery>;
 
 /** Sem userId, lista os pedidos de todos: uso restrito ao administrador. */
-export async function listOrders(db: Db, { status, page, pageSize }: HistoryQuery, userId: string | null) {
-  const filter = 'WHERE ($1::text IS NULL OR o.status = $1) AND ($2::uuid IS NULL OR o.user_id = $2)';
-  const args = [status ?? null, userId];
+export async function listOrders(db: Db, { status, fulfillment, page, pageSize }: HistoryQuery, userId: string | null) {
+  const filter = 'WHERE ($1::text IS NULL OR o.status = $1) AND ($2::uuid IS NULL OR o.user_id = $2) AND ($3::text IS NULL OR o.fulfillment = $3)';
+  const args = [status ?? null, userId, fulfillment ?? null];
   const [list, count] = await Promise.all([
     db.query(
-      `SELECT o.id, o.status, o.total_cents AS "totalCents", o.created_at AS "createdAt",
+      `SELECT o.id, o.status, o.fulfillment, o.total_cents AS "totalCents", o.created_at AS "createdAt",
               o.customer_name AS "customerName",
               (SELECT sum(i.quantity)::int FROM order_items i WHERE i.order_id = o.id) AS "itemCount",
               (SELECT i.product_name FROM order_items i WHERE i.order_id = o.id ORDER BY i.variant_id LIMIT 1) AS "firstItem"
-       FROM orders o ${filter} ORDER BY o.created_at DESC, o.id LIMIT $3 OFFSET $4`,
+       FROM orders o ${filter} ORDER BY o.created_at DESC, o.id LIMIT $4 OFFSET $5`,
       [...args, pageSize, (page - 1) * pageSize],
     ),
     db.query<{ total: number }>(`SELECT count(*)::int AS total FROM orders o ${filter}`, args),

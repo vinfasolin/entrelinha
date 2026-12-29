@@ -308,6 +308,47 @@ describe('autorização e histórico', () => {
   });
 });
 
+describe('envio', () => {
+  it('só avança em ordem, por administrador e em pedido pago', async () => {
+    const { app } = build();
+    const owner = await signUp(app, 'Clarice');
+    const staff = await signUp(app, 'Machado');
+    await db.query(`UPDATE users SET role = 'admin' WHERE email = 'machado@example.com'`);
+    const id = (await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data.id;
+    const path = `/api/v1/admin/orders/${id}/fulfillment`;
+
+    expect((await staff.post(path).send({ status: 'shipped' })).status).toBe(409); // ainda não foi pago
+    await owner.post(`/api/v1/orders/${id}/payments`);
+    const paid = await owner.post(`/api/v1/orders/${id}/simulate`).send({ action: 'approve' });
+    expect(paid.body.data.fulfillment).toMatchObject({ status: 'preparing', trackingCode: null });
+
+    expect((await request(app).post(path).send({ status: 'shipped' })).status).toBe(401);
+    expect((await owner.post(path).send({ status: 'shipped' })).status).toBe(403);
+    expect((await staff.post(path).send({ status: 'delivered' })).status).toBe(409);
+    expect((await staff.post(path).send({ status: 'shipped', trackingCode: '<b>' })).status).toBe(422);
+
+    // Dois cliques simultâneos: só um muda o pedido.
+    const clicks = await Promise.all([1, 2].map(() => staff.post(path).send({ status: 'shipped', trackingCode: 'aa123456789br' })));
+    expect(clicks.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await owner.get('/api/v1/orders?fulfillment=shipped')).body.data).toMatchObject([{ id, fulfillment: 'shipped' }]);
+    expect((await staff.post(path).send({ status: 'delivered' })).status).toBe(200);
+    const final = (await owner.get(`/api/v1/orders/${id}`)).body.data;
+    expect(final).toMatchObject({ status: 'paid', fulfillment: { status: 'delivered', trackingCode: 'AA123456789BR' } });
+    expect(final.fulfillment.deliveredAt).toBeTruthy();
+  });
+
+  it('mostra o endereço ao dono e ao administrador, não a quem só tem o link', async () => {
+    const { app } = build();
+    const owner = await signUp(app, 'Clarice');
+    const mine = (await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data;
+    expect(mine.recipient).toMatchObject({ name: 'Clarice Teste', address: { zip: '01310100', state: 'SP' } });
+    const guest = await createOrder(app);
+    for (const who of [request(app), owner]) {
+      expect((await who.get(`/api/v1/orders/${guest}`)).body.data.recipient).toBeNull();
+    }
+  });
+});
+
 describe('webhooks', () => {
   const sign = (raw: string, secret = WEBHOOK_SECRET, time = Math.floor(Date.now() / 1000)) =>
     `t=${time},v1=${createHmac('sha256', secret).update(`${time}.${raw}`).digest('hex')}`;

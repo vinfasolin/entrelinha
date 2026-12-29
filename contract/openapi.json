@@ -154,6 +154,17 @@
             }
           },
           {
+            "name": "fulfillment",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "preparing",
+                "shipped",
+                "delivered"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -793,6 +804,17 @@
             }
           },
           {
+            "name": "fulfillment",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "preparing",
+                "shipped",
+                "delivered"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -857,6 +879,130 @@
           },
           "403": {
             "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/orders/{id}/fulfillment": {
+      "post": {
+        "summary": "Marca o pedido como enviado ou entregue (administrador)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "shipped"
+                      },
+                      "trackingCode": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "status"
+                    ],
+                    "properties": {
+                      "status": {
+                        "const": "delivered"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envio atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pedido não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -1162,6 +1308,82 @@
                 ]
               }
             }
+          },
+          "fulfillment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Nulo enquanto o pedido não está pago",
+            "properties": {
+              "status": {
+                "enum": [
+                  "preparing",
+                  "shipped",
+                  "delivered"
+                ]
+              },
+              "trackingCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shippedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deliveredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "recipient": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Só para o dono com conta e para administradores",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "address": {
+                "type": "object",
+                "required": [
+                  "zip",
+                  "street",
+                  "number",
+                  "city",
+                  "state"
+                ],
+                "properties": {
+                  "zip": {
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "string"
+                  },
+                  "complement": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -1240,6 +1462,14 @@
           },
           "firstItem": {
             "type": "string"
+          },
+          "fulfillment": {
+            "enum": [
+              "preparing",
+              "shipped",
+              "delivered",
+              null
+            ]
           }
         }
       },

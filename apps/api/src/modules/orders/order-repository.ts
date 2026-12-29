@@ -1,5 +1,6 @@
 import type { Queryable } from '../../db/pool.js';
 import type { User } from '../auth/auth-service.js';
+import type { ShippingService } from '../shipping/rates.js';
 import type { Fulfillment } from './fulfillment.js';
 import type { PaymentStatus } from '../payments/payment-state.js';
 
@@ -42,13 +43,17 @@ export async function closeOrder(tx: Queryable, id: string, status: Exclude<Orde
 }
 
 interface ShippingAddress {
-  zip: string; street: string; number: string; complement: string; city: string; state: string;
+  zip: string; street: string; number: string; complement: string;
+  /** Ausente em pedidos antigos. */
+  district?: string; city: string; state: string;
 }
 
 export interface OrderView {
   id: string;
   status: OrderStatus;
+  /** Já inclui o frete. */
   totalCents: number;
+  delivery: { service: ShippingService | null; priceCents: number; days: number | null };
   expiresAt: Date;
   createdAt: Date;
   customerEmail: string;
@@ -73,6 +78,7 @@ export async function findOrder(db: Queryable, id: string, user: User | null): P
   const { rows } = await db.query(
     `SELECT o.id, o.status, o.total_cents AS "totalCents", o.expires_at AS "expiresAt",
             o.created_at AS "createdAt", o.customer_email AS "customerEmail", o.user_id AS "ownerId",
+            json_build_object('service', o.shipping_service, 'priceCents', o.shipping_cents, 'days', o.shipping_days) AS delivery,
             CASE WHEN o.fulfillment IS NOT NULL THEN json_build_object('status', o.fulfillment,
               'trackingCode', o.tracking_code, 'shippedAt', o.shipped_at, 'deliveredAt', o.delivered_at) END AS fulfillment,
             json_build_object('name', o.customer_name, 'address', o.shipping) AS recipient,

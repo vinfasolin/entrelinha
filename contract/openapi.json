@@ -141,6 +141,141 @@
         ]
       }
     },
+    "/shipping/address/{zip}": {
+      "get": {
+        "tags": [
+          "Entrega"
+        ],
+        "summary": "Busca o endereço pelo CEP",
+        "parameters": [
+          {
+            "name": "zip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "01310100"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endereço",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Address"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "zip_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CEP inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "address_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shipping/quote": {
+      "get": {
+        "tags": [
+          "Entrega"
+        ],
+        "summary": "Calcula o frete",
+        "parameters": [
+          {
+            "name": "zip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "01310100"
+          },
+          {
+            "name": "items",
+            "in": "query",
+            "required": true,
+            "description": "variante:quantidade, separados por vírgula",
+            "schema": {
+              "type": "string"
+            },
+            "example": "1:2,4:1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opções de entrega",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShippingOption"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/orders": {
       "get": {
         "summary": "Histórico de pedidos da conta",
@@ -1236,7 +1371,8 @@
               "street",
               "number",
               "city",
-              "state"
+              "state",
+              "district"
             ],
             "properties": {
               "zip": {
@@ -1255,6 +1391,9 @@
                 "type": "string"
               },
               "state": {
+                "type": "string"
+              },
+              "district": {
                 "type": "string"
               }
             }
@@ -1276,6 +1415,14 @@
                 }
               }
             }
+          },
+          "delivery": {
+            "enum": [
+              "economy",
+              "express"
+            ],
+            "default": "economy",
+            "description": "O valor do frete é calculado pela API"
           }
         }
       },
@@ -1294,7 +1441,8 @@
             ]
           },
           "totalCents": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Inclui o frete"
           },
           "expiresAt": {
             "type": "string"
@@ -1433,6 +1581,27 @@
                     "type": "string"
                   }
                 }
+              }
+            }
+          },
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "enum": [
+                  "economy",
+                  "express",
+                  null
+                ]
+              },
+              "priceCents": {
+                "type": "integer"
+              },
+              "days": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             }
           }
@@ -1611,6 +1780,47 @@
             }
           }
         }
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "zip": {
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "ShippingOption": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "enum": [
+              "economy",
+              "express"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Dias úteis"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -1624,6 +1834,9 @@
   "tags": [
     {
       "name": "Catálogo"
+    },
+    {
+      "name": "Entrega"
     },
     {
       "name": "Pedidos"

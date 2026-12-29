@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { withTransaction, type Db } from '../../db/pool.js';
 import { AppError, notFound } from '../../http/errors.js';
+import { quote } from '../shipping/rates.js';
 import type { User } from '../auth/auth-service.js';
 import { canAccess, findOrder, type OrderView } from './order-repository.js';
 import type { CreateOrderInput } from './order-schema.js';
@@ -43,9 +44,9 @@ export class OrderService {
 
       const quantities = new Map(input.items.map((i) => [i.variantId, i.quantity]));
       const { rows: variants } = await tx.query<{
-        id: number; size: string; stock: number; name: string; price_cents: number;
+        id: number; size: string; stock: number; name: string; price_cents: number; weight_grams: number;
       }>(
-        `SELECT v.id, v.size, v.stock, p.name, p.price_cents
+        `SELECT v.id, v.size, v.stock, p.name, p.price_cents, p.weight_grams
          FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE v.id = ANY($1::int[]) AND p.active ORDER BY v.id FOR UPDATE OF v`,
         [[...quantities.keys()]],
@@ -61,13 +62,16 @@ export class OrderService {
         throw new AppError(409, 'out_of_stock', `${missing.name} (${missing.size}) ${left}.`);
       }
 
-      const total = items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
+      const grams = items.reduce((sum, i) => sum + i.weight_grams * i.quantity, 0);
+      const delivery = quote(input.shipping.zip, grams).find((o) => o.service === input.delivery)!;
+      const total = delivery.priceCents + items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
       const { rows } = await tx.query(
         `INSERT INTO orders (customer_name, customer_email, customer_phone, shipping, total_cents,
-                             idempotency_key, request_hash, expires_at, user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute', $9) RETURNING id`,
+                             idempotency_key, request_hash, expires_at, user_id,
+                             shipping_cents, shipping_service, shipping_days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute', $9, $10, $11, $12) RETURNING id`,
         [input.customer.name, input.customer.email, input.customer.phone, input.shipping, total, key, hash,
-          this.ttlMinutes, user?.id ?? null],
+          this.ttlMinutes, user?.id ?? null, delivery.priceCents, delivery.service, delivery.days],
       );
       const id = rows[0].id as string;
       for (const item of items) {

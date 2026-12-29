@@ -1,13 +1,8 @@
 import { z } from 'zod';
-import { emailField, nameField } from '../../http/fields.js';
+import { digits, emailField, nameField } from '../../http/fields.js';
+import { stateOf, zipField } from '../shipping/zip.js';
 
 const text = (max: number, message: string) => z.string({ error: message }).trim().min(1, message).max(max);
-const digits = (pattern: RegExp, message: string) =>
-  z
-    .string({ error: message })
-    .transform((v) => v.replace(/\D/g, ''))
-    .refine((v) => pattern.test(v), message);
-
 export const createOrderSchema = z.object({
   customer: z.object({
     name: nameField,
@@ -15,17 +10,20 @@ export const createOrderSchema = z.object({
     phone: digits(/^\d{10,11}$/, 'Informe o telefone com DDD.'),
   }),
   shipping: z.object({
-    zip: digits(/^\d{8}$/, 'O CEP tem 8 dígitos.'),
+    zip: zipField,
     street: text(160, 'Informe a rua.'),
     number: text(20, 'Informe o número.'),
     complement: z.string().trim().max(80).default(''),
+    district: text(80, 'Informe o bairro.'),
     city: text(80, 'Informe a cidade.'),
     state: z
       .string({ error: 'Informe a UF.' })
       .trim()
       .toUpperCase()
       .regex(/^(A[CLPM]|BA|CE|DF|ES|GO|M[AGST]|P[ABEIR]|R[JNORS]|S[CEP]|TO)$/, 'UF inválida.'),
-  }),
+  }).refine((v) => stateOf(v.zip) === v.state, { path: ['state'], message: 'A UF não corresponde ao CEP.' }),
+  /** Só o serviço vem do cliente. O valor do frete é calculado aqui. */
+  delivery: z.enum(['economy', 'express']).default('economy'),
   // O preço nunca vem do cliente: é lido do banco.
   items: z
     .array(z.object({ variantId: z.number().int().positive(), quantity: z.number().int().min(1).max(10) }))

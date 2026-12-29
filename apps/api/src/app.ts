@@ -16,6 +16,8 @@ import { orderRoutes } from './modules/orders/order-routes.js';
 import { OrderService } from './modules/orders/order-service.js';
 import type { PaymentGateway } from './modules/payments/gateway.js';
 import { PaymentService } from './modules/payments/payment-service.js';
+import { AddressLookup } from './modules/shipping/address-lookup.js';
+import { shippingRoutes } from './modules/shipping/shipping-routes.js';
 import { webhookRoutes } from './modules/webhooks/webhook-routes.js';
 
 interface Dependencies {
@@ -26,11 +28,15 @@ interface Dependencies {
     Env,
     'ORDER_TTL_MINUTES' | 'ENABLE_PAYMENT_SIMULATION' | 'TRUST_PROXY_HOPS' | 'WEBHOOK_SECRET' | 'COOKIE_SECURE'
   >;
+  /** Substituído nos testes, que não acessam a internet. */
+  addresses?: AddressLookup;
   writesPerMinute?: number;
   loginsPerMinute?: number;
 }
 
-export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsPerMinute = 10 }: Dependencies): {
+export function createApp({
+  db, gateway, log, env, addresses = new AddressLookup(log), writesPerMinute = 40, loginsPerMinute = 10,
+}: Dependencies): {
   app: Express;
   payments: PaymentService;
 } {
@@ -79,6 +85,7 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsP
     res.json({ data: { gateway: gateway.name, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION } });
   });
   api.use(catalogRoutes(db));
+  api.use(shippingRoutes(db, addresses, writesPerMinute));
   api.use(authRoutes(auth, { cookieSecure: env.COOKIE_SECURE, attemptsPerMinute: loginsPerMinute }));
   api.use(orderRoutes({ db, auth, orders, payments, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION }));
   app.use('/api/v1', api);

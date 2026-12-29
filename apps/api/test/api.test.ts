@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
 import { GatewayError, type PaymentGateway } from '../src/modules/payments/gateway.js';
+import { AddressLookup } from '../src/modules/shipping/address-lookup.js';
 import { FakeGateway } from './fake-gateway.js';
 
 const ADMIN_URL =
@@ -26,7 +27,7 @@ const build = (overrides = {}) =>
 
 const body = (quantity = 1) => ({
   customer: { name: 'Clarice Teste', email: 'clarice@example.com', phone: '(11) 91234-5678' },
-  shipping: { zip: '01310-100', street: 'Av. Paulista', number: '1000', city: 'São Paulo', state: 'sp' },
+  shipping: { zip: '01310-100', street: 'Av. Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', state: 'sp' },
   items: [{ variantId, quantity }],
 });
 const post = (app: ReturnType<typeof build>['app'], path: string, payload: object = {}) =>
@@ -85,12 +86,74 @@ describe('catálogo', () => {
   });
 });
 
+describe('entrega', () => {
+  const lookup = (replies: (() => Response)[]) => {
+    const urls: string[] = [];
+    const fetcher = (async (url: string) => {
+      urls.push(url);
+      return replies.shift()!();
+    }) as unknown as typeof fetch;
+    return { urls, addresses: new AddressLookup(pino({ level: 'silent' }), fetcher) };
+  };
+  const paulista = { logradouro: 'Avenida Paulista', bairro: 'Bela Vista', localidade: 'São Paulo', uf: 'SP' };
+  const withAddresses = (addresses: AddressLookup) =>
+    createApp({ db, gateway, env, addresses, log: pino({ level: 'silent' }) }).app;
+
+  it('busca o endereço uma vez e guarda a resposta', async () => {
+    const { urls, addresses } = lookup([() => Response.json(paulista)]);
+    const app = withAddresses(addresses);
+    for (const zip of ['01310-100', '01310100']) {
+      const res = await request(app).get(`/api/v1/shipping/address/${zip}`);
+      expect(res.body.data).toEqual({ zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' });
+    }
+    expect(urls).toHaveLength(1);
+  });
+
+  it('usa o segundo serviço quando o primeiro falha e recusa resposta incoerente', async () => {
+    const down = () => new Response('', { status: 503 });
+    const backup = { street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' };
+    const good = lookup([down, () => Response.json(backup)]);
+    expect((await request(withAddresses(good.addresses)).get('/api/v1/shipping/address/01310100')).body.data.city).toBe('São Paulo');
+    const wrong = lookup([down, () => Response.json({ ...backup, state: 'PR' })]);
+    expect((await request(withAddresses(wrong.addresses)).get('/api/v1/shipping/address/01310100')).status).toBe(502);
+  });
+
+  it('distingue CEP inexistente de CEP inválido', async () => {
+    const { addresses } = lookup([() => Response.json({ erro: 'true' })]);
+    const app = withAddresses(addresses);
+    expect((await request(app).get('/api/v1/shipping/address/99999999')).status).toBe(404);
+    expect((await request(app).get('/api/v1/shipping/address/123')).status).toBe(422);
+    expect((await request(app).get('/api/v1/shipping/address/00000000')).status).toBe(422);
+  });
+
+  it('cobra por região e peso', async () => {
+    const { app } = build();
+    const prices = async (zip: string, quantity: number) =>
+      (await request(app).get(`/api/v1/shipping/quote?zip=${zip}&items=${variantId}:${quantity}`)).body.data
+        .map((o: { priceCents: number }) => o.priceCents);
+    expect(await prices('01310100', 1)).toEqual([1290, 1990]);
+    expect(await prices('01310100', 5)).toEqual([1590, 2590]); // 1 kg
+    expect(await prices('69005010', 1)).toEqual([2990, 5290]);
+    expect((await request(app).get('/api/v1/shipping/quote?zip=01310100&items=999999:1')).status).toBe(422);
+    expect((await request(app).get('/api/v1/shipping/quote?zip=01310100&items=x')).status).toBe(422);
+  });
+
+  it('recalcula o frete no pedido e confere a UF com o CEP', async () => {
+    const { app } = build();
+    const send = (payload: object) => post(app, '/orders', payload).set('Idempotency-Key', randomUUID());
+    const express = await send({ ...body(), delivery: 'express', shippingCents: 1 });
+    expect(express.body.data).toMatchObject({ totalCents: 8990 + 1990, delivery: { service: 'express', priceCents: 1990, days: 1 } });
+    const wrong = await send({ ...body(), shipping: { ...body().shipping, state: 'RJ' } });
+    expect(wrong.body.error.fields).toEqual([{ path: 'shipping.state', message: 'A UF não corresponde ao CEP.' }]);
+  });
+});
+
 describe('criação do pedido', () => {
   it('calcula o total no servidor, ignora preço do cliente e reserva o estoque', async () => {
     const { app } = build();
     const res = await post(app, '/orders', { ...body(2), totalCents: 1 }).set('Idempotency-Key', randomUUID());
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ status: 'awaiting_payment', totalCents: 17980, customerEmail: 'c•••@example.com' });
+    expect(res.body.data).toMatchObject({ status: 'awaiting_payment', totalCents: 17980 + 1290, customerEmail: 'c•••@example.com', delivery: { service: 'economy', priceCents: 1290 } });
     expect(await stock()).toBe(3);
   });
 
@@ -129,7 +192,7 @@ describe('pagamento', () => {
     const id = await createOrder(app);
     const started = await post(app, `/orders/${id}/payments`);
     expect(started.status).toBe(201);
-    expect(started.body.data.payment).toMatchObject({ status: 'pending', amountCents: 8990 });
+    expect(started.body.data.payment).toMatchObject({ status: 'pending', amountCents: 8990 + 1290 });
 
     const paid = await post(app, `/orders/${id}/simulate`, { action: 'approve' });
     expect(paid.body.data).toMatchObject({ status: 'paid', payment: { status: 'approved' } });
@@ -375,7 +438,7 @@ describe('webhooks', () => {
     await post(app, `/orders/${orderId}/payments`);
     const { rows } = await db.query('SELECT id, provider_id FROM payments WHERE order_id = $1', [orderId]);
     const event = (status: string, extra = {}, id = randomUUID()) => ({
-      id, type: 'payment.updated', data: { id: rows[0].provider_id, reference: rows[0].id, amount: 89.9, status, ...extra },
+      id, type: 'payment.updated', data: { id: rows[0].provider_id, reference: rows[0].id, amount: 102.8, status, ...extra },
     });
     const status = async () => (await request(app).get(`/api/v1/orders/${orderId}`)).body.data.status;
     return { event, status };

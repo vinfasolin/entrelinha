@@ -1,30 +1,29 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAccount } from './account';
-import { api, ApiError, money, type ShippingOption } from './api';
-import { MAX_PER_ITEM, total, useCart } from './cart';
+import { api, ApiError, money } from './api';
+import { BagItems, DeliveryOptions, pick, Totals } from './Bag';
+import { total, useCart } from './cart';
 import { EMPTY, FIELDS, STATES, toPayload, validate, type Errors, type Path } from './checkout-form';
 import { Field } from './Field';
 import { formatPhone, formatZip } from './format';
-import { Illustration } from './Illustration';
-import { Failure, useTitle } from './ui';
+import { useTitle } from './ui';
 import { useAddress, useQuote } from './useDelivery';
 
 const FORMAT: Partial<Record<Path, (value: string) => string>> = { 'customer.phone': formatPhone, 'shipping.zip': formatZip };
 
 export function Checkout() {
   useTitle('Sacola');
-  const { items, setQuantity, clear } = useCart();
+  const { items, clear, delivery, setDelivery } = useCart();
   const navigate = useNavigate();
   const form = useRef<HTMLFormElement>(null);
   // Repetir o mesmo envio reaproveita a chave; mudar os dados gera outra.
   const attempt = useRef({ body: '', key: '' });
-  const [values, setValues] = useState(EMPTY);
+  const [values, setValues] = useState(() => ({ ...EMPTY, 'shipping.zip': formatZip(delivery.zip) }));
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState('');
   const [sending, setSending] = useState(false);
 
-  const [delivery, setDelivery] = useState<ShippingOption['service']>('economy');
   const zip = values['shipping.zip'].replace(/\D/g, '');
   const addressMessage = useAddress(zip, (a) => {
     setValues((v) => ({
@@ -39,8 +38,7 @@ export function Checkout() {
     }));
   });
   const quote = useQuote(zip, items);
-  // Nem todo trecho tem os dois serviços.
-  const chosen = quote.options?.find((o) => o.service === delivery) ?? quote.options?.[0];
+  const chosen = pick(quote, delivery.service);
   const amount = total(items) + (chosen?.priceCents ?? 0);
 
   const { user } = useAccount();
@@ -95,6 +93,7 @@ export function Checkout() {
       options={path === 'shipping.state' ? STATES : undefined}
       onChange={(e) => {
         setValues({ ...values, [path]: FORMAT[path]?.(e.target.value) ?? e.target.value });
+        if (path === 'shipping.zip') setDelivery({ zip: e.target.value.replace(/\D/g, '').slice(0, 8) });
         if (errors[path]) setErrors({ ...errors, [path]: undefined });
       }}
     />
@@ -105,25 +104,8 @@ export function Checkout() {
       <h1>Sacola</h1>
       <div className="checkout">
         <section className="summary" aria-label="Resumo da sacola">
-          <ul>
-            {items.map((i) => (
-              <li key={i.variantId} style={{ '--piece': i.color } as CSSProperties}>
-                <Link className="thumb" to={`/produto/${i.slug}`} tabIndex={-1} aria-hidden="true"><Illustration kind={i.illustration} color={i.color} /></Link>
-                <div><Link to={`/produto/${i.slug}`}>{i.name}</Link><small>Tamanho {i.size}</small></div>
-                <span className="amount">{money(i.priceCents * i.quantity)}</span>
-                <div className="stepper">
-                  <button disabled={sending} onClick={() => setQuantity(i.variantId, i.quantity - 1)} aria-label={i.quantity === 1 ? `Remover ${i.name}` : `Diminuir ${i.name}`}>−</button>
-                  <output aria-label={`Quantidade de ${i.name}`}>{i.quantity}</output>
-                  <button disabled={sending || i.quantity >= Math.min(MAX_PER_ITEM, i.stock)} onClick={() => setQuantity(i.variantId, i.quantity + 1)} aria-label={`Aumentar ${i.name}`}>+</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <dl className="totals">
-            <div><dt>Peças</dt><dd>{money(total(items))}</dd></div>
-            <div><dt>Entrega</dt><dd>{chosen ? money(chosen.priceCents) : 'Informe o CEP'}</dd></div>
-            <div className="total"><dt>{chosen ? 'Total' : 'Subtotal'}</dt><dd>{money(amount)}</dd></div>
-          </dl>
+          <BagItems disabled={sending} />
+          <Totals chosen={chosen} />
         </section>
         <form ref={form} onSubmit={submit} noValidate>
           {user === null && <p>Comprando sem conta. <Link to="/entrar?voltar=/sacola">Entre</Link> para guardar o pedido no seu histórico.</p>}
@@ -137,16 +119,7 @@ export function Checkout() {
           </fieldset>
           <fieldset disabled={sending} className="delivery">
             <legend>Frete</legend>
-            {quote.options?.map((o) => (
-              <label key={o.service}>
-                <input type="radio" name="delivery" checked={chosen === o} onChange={() => setDelivery(o.service)} />
-                <span>{o.service === 'express' ? 'Expressa' : 'Econômica'}<small>{o.source === 'melhor-envio' && `${o.name} dos Correios, `}{o.source === 'melhor-envio' ? 'até' : 'Até'} {o.days} {o.days === 1 ? 'dia útil' : 'dias úteis'}</small></span>
-                <strong>{money(o.priceCents)}</strong>
-              </label>
-            ))}
-            {chosen?.source === 'estimate' && <p className="hint">Valores estimados.</p>}
-            {quote.error && <Failure message={quote.error.message} retry={quote.retry} />}
-            {!quote.options && !quote.error && <p className="hint">{zip.length === 8 ? 'Calculando o frete…' : 'Informe o CEP para ver as opções.'}</p>}
+            <DeliveryOptions zip={zip} quote={quote} />
           </fieldset>
           {failure && <div className="notice error" role="alert"><p>{failure}</p></div>}
           <div className="pay">

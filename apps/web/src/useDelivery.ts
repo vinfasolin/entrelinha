@@ -26,7 +26,7 @@ export function useAddress(zip: string, fill: (address: Address) => void) {
   return message;
 }
 
-export function useQuote(zip: string, items: CartItem[]) {
+export function useQuote(zip: string, items: Pick<CartItem, 'variantId' | 'quantity'>[]) {
   const [state, setState] = useState<{ options?: ShippingOption[]; error?: ApiError }>({});
   const [attempt, setAttempt] = useState(0);
   const bag = items.map((i) => `${i.variantId}:${i.quantity}`).join(',');

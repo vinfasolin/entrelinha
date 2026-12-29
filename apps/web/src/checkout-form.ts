@@ -31,7 +31,7 @@ export function validate(v: Values): Errors {
   if (!/^\d{10,11}$/.test(digits(v['customer.phone']))) errors['customer.phone'] = 'Informe o DDD e o número.';
   if (digits(v['shipping.zip']).length !== 8) errors['shipping.zip'] = 'O CEP tem 8 dígitos.';
   if (!v['shipping.street'].trim()) errors['shipping.street'] = 'Informe a rua.';
-  if (!v['shipping.number'].trim()) errors['shipping.number'] = 'Informe o número ou S/N.';
+  if (!v['shipping.number'].trim()) errors['shipping.number'] = 'Número ou S/N.';
   if (!v['shipping.district'].trim()) errors['shipping.district'] = 'Informe o bairro.';
   if (!v['shipping.city'].trim()) errors['shipping.city'] = 'Informe a cidade.';
   if (!STATES.includes(v['shipping.state'].toUpperCase())) errors['shipping.state'] = 'Escolha a UF.';

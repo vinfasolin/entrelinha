@@ -120,7 +120,7 @@ footer p:last-child { font: italic 1.1rem/1.4 var(--notes); }
 .filters button { background: none; border: 0; border-radius: 2rem; padding: 0.6rem 1.1rem; min-height: 2.75rem; }
 .filters button:hover { background: var(--wash); }
 .filters button[aria-pressed='true'] { background: var(--ink); color: #fff; }
-.search { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.search { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
 .search label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
 @media (min-width: 40rem) { .search { grid-template-columns: minmax(0, 1fr) 13rem; } .search .field { grid-column: auto; } }
 .count:not(:empty) { margin-bottom: 1rem; }
@@ -161,7 +161,7 @@ legend { padding: 0; font-weight: 700; margin-bottom: 0.7rem; }
 .buy { display: grid; gap: 0.6rem; max-width: 24rem; }
 .feedback { min-height: 1.6em; font-weight: 600; }
 .feedback.choose { color: var(--margin); }
-.feedback.added { color: var(--ok); }
+.feedback.added { color: var(--ok); display: grid; gap: 0.6rem; justify-items: start; }
 .sheet { border-top: 1px solid var(--rule); max-width: 34rem; }
 .sheet > div { padding-block: 0.9rem; border-bottom: 1px solid var(--rule); }
 .sheet dt { font-weight: 700; }
@@ -193,6 +193,12 @@ input:not([type='radio']):focus-visible, select:focus-visible { outline: 3px sol
 .checkout form { display: grid; gap: 2.25rem; min-width: 0; }
 .checkout form fieldset { display: grid; gap: 1.1rem; }
 .checkout legend { font-size: 1.4rem; }
+@media (min-width: 22rem) and (max-width: 39.99rem) {
+  .checkout form fieldset:not(.delivery) { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 0.75rem; }
+  .checkout .field { grid-column: span 6; }
+  .checkout .shipping-number, .checkout .shipping-state { grid-column: span 2; }
+  .checkout .shipping-complement, .checkout .shipping-city { grid-column: span 4; }
+}
 .summary { background: var(--wash); border-radius: 0.5rem; padding: 0.5rem 1.25rem 1.25rem; min-width: 0; }
 .summary h2 { font-size: 1.3rem; padding-top: 0.9rem; }
 .summary li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 1rem; padding-block: 1.1rem; border-bottom: 1px solid var(--rule); }

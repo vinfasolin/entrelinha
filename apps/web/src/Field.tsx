@@ -18,7 +18,7 @@ export function Field({ name, label, error, hint, options, ...input }: Props) {
       <label htmlFor={name}>{label}</label>
       {options ? (
         <select {...(input as SelectHTMLAttributes<HTMLSelectElement>)} {...common}>
-          <option value="">Escolha</option>
+          <option value="">--</option>
           {options.map((o) => <option key={o}>{o}</option>)}
         </select>
       ) : <input {...input} {...common} />}

@@ -212,7 +212,7 @@ function ProductDetail({ product: p }: { product: Product }) {
           <button className="button" onClick={addToBag} disabled={soldOut}>{soldOut ? 'Esgotado' : 'Adicionar à sacola'}</button>
           <div role="status" className={`feedback ${message ?? ''}`}>
             {message === 'choose' && 'Escolha um tamanho para continuar.'}
-            {message === 'added' && <>Na sacola. <Link to="/sacola">Ver sacola e pagar</Link></>}
+            {message === 'added' && <><p>Na sacola.</p><Link className="button secondary" to="/sacola">Ver sacola e pagar</Link></>}
           </div>
         </div>
         <dl className="sheet">

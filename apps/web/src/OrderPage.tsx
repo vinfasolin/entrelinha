@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, money, type Order } from './api';
 import { describeOrder } from './order-status';
+import { Transactions } from './Transactions';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
 export function OrderPage() {
@@ -15,6 +16,7 @@ function OrderDetail({ id }: { id: string }) {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState<ApiError>();
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [copied, setCopied] = useState('');
 
   const refresh = useCallback(
@@ -56,15 +58,16 @@ function OrderDetail({ id }: { id: string }) {
 
   if (!order) {
     if (error?.status === 404 || error?.status === 422)
-      return <div className="notice"><h1>Pedido não encontrado</h1><p>Confira o link. <Link to="/">Voltar à loja</Link></p></div>;
-    return error ? <Failure message={error.message} retry={refresh} /> : <Loading label="Carregando o pedido…" />;
+      return <div className="wrap page notice"><h1>Pedido não encontrado</h1><p>Confira o link. Se o pedido foi feito com uma conta, <Link to={`/entrar?voltar=/pedido/${id}`}>entre nela</Link> para vê-lo.</p></div>;
+    return <div className="wrap page">{error ? <Failure message={error.message} retry={refresh} /> : <Loading label="Carregando o pedido…" />}</div>;
   }
 
   const status = describeOrder(order);
   const pending = open && order.payment?.status === 'pending';
   return (
-    <div className="order">
+    <div className="wrap page order">
       <section className={`status ${status.tone}`}>
+        <Progress order={order} />
         <div role="status">
           <h1>{status.title}</h1>
           <p>{status.text}</p>
@@ -82,9 +85,18 @@ function OrderDetail({ id }: { id: string }) {
         {error && <Failure message={error.message} />}
         <div className="actions">
           {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id))}>{busy ? 'Gerando o Pix…' : 'Gerar novo Pix'}</button>}
-          {open && <button className="button secondary" disabled={busy} onClick={() => run(() => api.cancel(id))}>Cancelar pedido</button>}
+          {open && !cancelling && <button className="button secondary" disabled={busy} onClick={() => setCancelling(true)}>Cancelar pedido</button>}
           {!open && <Link className="button" to="/">Voltar à loja</Link>}
         </div>
+        {open && cancelling && (
+          <div className="notice error" role="group" aria-label="Confirmar cancelamento">
+            <p>Cancelar o pedido? As peças deixam de ficar reservadas para você.</p>
+            <div className="actions">
+              <button className="button" autoFocus disabled={busy} onClick={() => setCancelling(false)}>Manter pedido</button>
+              <button className="button secondary" disabled={busy} onClick={() => run(() => api.cancel(id)).finally(() => setCancelling(false))}>Sim, cancelar</button>
+            </div>
+          </div>
+        )}
         {pending && config?.simulationEnabled && (
           <aside className="simulator" aria-label="Simulador de testes">
             <p><strong>Simulador de testes.</strong> Este Pix não é pagável. Escolha a resposta do banco ({config.gateway === 'juntosefaz' ? 'staging Juntos Se Faz' : 'sandbox local, não oficial'}):</p>
@@ -94,6 +106,7 @@ function OrderDetail({ id }: { id: string }) {
             </div>
           </aside>
         )}
+        <Transactions orderId={id} version={`${order.payment?.id}|${order.payment?.status}`} />
       </section>
       <section className="summary" aria-label="Resumo do pedido">
         <h2>Pedido {order.id.slice(0, 8)}</h2>
@@ -106,8 +119,20 @@ function OrderDetail({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        <p className="total"><span>Total</span><strong>{money(order.totalCents)}</strong></p>
+        <dl className="totals"><div className="total"><dt>Total</dt><dd>{money(order.totalCents)}</dd></div></dl>
       </section>
     </div>
+  );
+}
+
+function Progress({ order }: { order: Order }) {
+  if (order.status === 'cancelled' || order.status === 'expired') return null;
+  const current = order.status === 'paid' ? 3 : order.payment?.status === 'pending' ? 2 : 1;
+  return (
+    <ol className="progress" aria-label="Andamento do pedido">
+      {['Reservado', 'Pix gerado', 'Pago'].map((label, i) => (
+        <li key={label} className={i < current ? 'done' : ''} aria-current={i === current - 1 ? 'step' : undefined}>{label}</li>
+      ))}
+    </ol>
   );
 }

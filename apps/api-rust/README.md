@@ -2,6 +2,8 @@
 
 A mesma API da loja, escrita em Rust. Usa o mesmo banco, as mesmas migrações, o mesmo contrato OpenAPI e o mesmo frontend da [versão em Node.js](../../README.md), que é a principal do projeto. Esta existe para comparar o desempenho das duas.
 
+**No ar:** https://loja-rust.guichatbot.com.br, em ambiente de testes.
+
 **Resultado:** de 1,8 a 5,8 vezes mais requisições por segundo e bem menos memória. Para quem compra, a diferença quase desaparece, porque o tempo é dominado pelo gateway. Os números e os limites da medição estão em [benchmark](../../benchmark/README.md).
 
 ## Tecnologias

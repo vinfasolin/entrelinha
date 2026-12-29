@@ -1,0 +1,27 @@
+# Publicação atrás de um proxy reverso com HTTPS. Cada versão é um projeto, com banco próprio:
+#   docker compose -p entrelinha-node --env-file .env.node -f docker-compose.yml -f docker-compose.vps.yml --profile full up -d --build
+#   docker compose -p entrelinha-rust --env-file .env.rust -f docker-compose.yml -f docker-compose.rust.yml -f docker-compose.vps.yml --profile full up -d --build
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  db:
+    restart: unless-stopped
+    logging: *logs
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina uma senha própria}
+  api:
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      COOKIE_SECURE: "true"
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?gere com openssl rand -hex 32}
+  sandbox:
+    restart: unless-stopped
+    logging: *logs
+  web:
+    restart: unless-stopped
+    logging: *logs
+    ports: !override ["127.0.0.1:${WEB_PORT:?porta local usada pelo proxy}:80"]

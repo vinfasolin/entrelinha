@@ -97,3 +97,15 @@ test('o valor a pagar só aparece no botão com o frete somado', async ({ page }
   await expect(page.getByText('Subtotal', { exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: /^Pagar R\$\s102,80 com Pix/ })).toBeVisible();
 });
+
+test('em notebook, a abertura aparece inteira, com o botão', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Só vale para telas largas e baixas.');
+  // Área útil do Chrome em uma tela de 1366 × 768.
+  await page.setViewportSize({ width: 1351, height: 600 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const hero = (await page.locator('.hero').boundingBox())!;
+  const button = (await page.getByRole('link', { name: 'Ver as peças' }).boundingBox())!;
+  expect(button.y + button.height).toBeLessThan(hero.y + hero.height - 16);
+  await expect(page.getByRole('link', { name: 'Ver as peças' })).toBeInViewport({ ratio: 1 });
+});

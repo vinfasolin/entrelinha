@@ -50,6 +50,13 @@ header nav a:hover, header nav a[aria-current] { text-decoration: underline; tex
 footer { background: var(--brown); color: #fff; padding-block: 3rem; }
 footer :focus-visible, .hero :focus-visible { outline-color: #fff; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: baseline; justify-content: space-between; }
+.sign-out { position: relative; }
+.sign-out button { min-height: 2.75rem; padding: 0; border: 0; background: none; }
+.sign-out button:hover { text-decoration: underline; text-underline-offset: 0.4em; }
+.narrow-only button { text-decoration: underline; text-underline-offset: 0.2em; }
+header .sign-out p { position: absolute; right: 0; top: 100%; padding: 0.5rem 0.75rem; background: #fdecee; }
+@media (min-width: 40rem) { .narrow-only { display: none; } }
+@media (max-width: 39.99rem) { .wide-only { display: none; } }
 .skip { position: absolute; left: -999px; background: var(--ink); color: #fff; padding: 0.75rem 1rem; z-index: 9; }
 .skip:focus { left: 1rem; top: 1rem; }
 
@@ -69,9 +76,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: b
 .hero p { max-width: 38ch; font-size: 1.15rem; }
 .hero img { display: block; width: 100%; height: auto; mask-image: linear-gradient(transparent, #000 7%); }
 @media (min-width: 56rem) {
-  .hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; height: min(47rem, 100vh - 4.5rem); min-height: 32rem; }
+  .hero { display: grid; grid-template: minmax(0, 1fr) / 1fr 1fr; align-items: center; height: min(47rem, 100vh - 4.5rem); min-height: 32rem; }
   .hero .wrap { grid-area: 1 / 1; width: auto; margin: 0; padding: 0 0 0 max(var(--gap), (100vw - 76rem) / 2); position: relative; z-index: 1; }
-  .hero h1 { font-size: clamp(3.4rem, 5.6vw, 5.4rem); }
+  .hero h1 { font-size: clamp(3rem, min(5.6vw, 11vh), 5.4rem); }
   .hero img { grid-area: 1 / 2; height: 100%; object-fit: cover; object-position: 50% 8%; mask-image: linear-gradient(90deg, transparent, #000 7%); }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -102,24 +109,26 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: b
 .card a:hover h3 { text-decoration: underline; }
 .card-price { margin-top: 0.3rem; }
 @media (min-width: 48rem) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem 1.5rem; } }
+@media (min-width: 75rem) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .rail { display: flex; gap: 1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
 .rail li { flex: 0 0 min(70%, 17rem); scroll-snap-align: start; }
 .rail a:focus-visible { outline-offset: -3px; }
 @media (min-width: 48rem) { .rail li { flex-basis: calc((100% - 3rem) / 3); } }
+@media (min-width: 75rem) { .rail li { flex-basis: calc((100% - 4.5rem) / 4); } }
 .rail-arrows { display: flex; gap: 0.5rem; }
 .rail-arrows .arrow { position: static; border: 1px solid var(--ink); }
 .rail-arrows .arrow:disabled { border-color: var(--rule); color: var(--field); background: none; }
 
-/* Página dupla */
+/* Destaques */
 .editorial { display: grid; gap: 3rem; padding-bottom: clamp(3.5rem, 9vw, 7.5rem); }
 .editorial a { display: block; text-decoration: none; }
 .editorial img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
-.editorial h2 { margin-top: 1.25rem; font-size: clamp(2.2rem, 5vw, 3.6rem); }
+.editorial h2 { margin-top: 1.25rem; font-size: clamp(1.6rem, 2.6vw, 2.2rem); }
 .editorial a:hover h2 { text-decoration: underline; text-decoration-thickness: 1px; }
 .editorial p { max-width: 38ch; margin-top: 0.6rem; }
 @media (min-width: 48rem) {
-  .editorial { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+  .editorial { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
 }
 .how { background: var(--wash); padding-block: clamp(2.5rem, 6vw, 4rem); }
 .how dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 1.5rem; }

@@ -114,9 +114,9 @@ export function Home() {
   );
 }
 
-/** Duas peças em página dupla, como em uma revista. */
+/** Três peças em destaque, como em uma revista. */
 function Editorial({ products }: { products: Product[] }) {
-  const spread = [['camisa-margem', 2], ['bolsa-biblioteca', 1]] as const;
+  const spread = [['camiseta-nota-de-rodape', 3], ['camisa-margem', 2], ['bolsa-biblioteca', 1]] as const;
   return (
     <section className="wrap editorial" aria-label="Em detalhe">
       {spread.map(([slug, index]) => {
@@ -124,7 +124,7 @@ function Editorial({ products }: { products: Product[] }) {
         const photo = p?.photos[index];
         return p && photo && (
           <Link key={slug} to={`/produto/${slug}`}>
-            <img src={photo.url} srcSet={`${photo.thumbUrl} 720w, ${photo.url} 1600w`} sizes="(min-width: 48rem) 50vw, 100vw" alt="" width="1600" height="2000" loading="lazy" />
+            <img src={photo.url} srcSet={`${photo.thumbUrl} 720w, ${photo.url} 1600w`} sizes="(min-width: 48rem) 33vw, 100vw" alt="" width="1600" height="2000" loading="lazy" />
             <h2>{p.name}</h2>
             <p>{p.description}</p>
           </Link>

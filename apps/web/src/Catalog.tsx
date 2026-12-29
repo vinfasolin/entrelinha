@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, money, type Product } from './api';
+import { DeliveryOptions, ZipField } from './Bag';
 import { useCart } from './cart';
 import { Illustration } from './Illustration';
 import { Failure, Loading, useLoad, useTitle } from './ui';
+import { useQuote } from './useDelivery';
 
 const FILTERS = [
   ['', 'Tudo'],
@@ -165,7 +167,7 @@ export function ProductPage() {
 }
 
 function ProductDetail({ product: p }: { product: Product }) {
-  const { add } = useCart();
+  const { add, setOpen } = useCart();
   const single = p.variants.length === 1 ? p.variants[0]!.id : null;
   const [selected, setSelected] = useState<number | null>(single);
   const [message, setMessage] = useState<'added' | 'choose' | null>(null);
@@ -182,6 +184,7 @@ function ProductDetail({ product: p }: { product: Product }) {
     if (!variant) return setMessage('choose');
     add({ variantId: variant.id, slug: p.slug, name: p.name, size: variant.size, priceCents: p.priceCents, quantity: 1, stock: variant.stock, illustration: p.illustration, color: p.color });
     setMessage('added');
+    setOpen(true);
   }
 
   return (
@@ -215,11 +218,26 @@ function ProductDetail({ product: p }: { product: Product }) {
             {message === 'added' && <><p>Na sacola.</p><Link className="button secondary" to="/sacola">Ver sacola e pagar</Link></>}
           </div>
         </div>
+        {!soldOut && <PieceDelivery variantId={p.variants[firstAvailable]!.id} />}
         <dl className="sheet">
           <div><dt>Do que é feita</dt><dd>{p.composition}</dd></div>
           <div><dt>Como cuidar</dt><dd>{p.care}</dd></div>
         </dl>
       </div>
     </article>
+  );
+}
+
+/** Medidas e peso são da peça, então o tamanho escolhido não muda o frete. */
+function PieceDelivery({ variantId }: { variantId: number }) {
+  const { delivery } = useCart();
+  const quote = useQuote(delivery.zip, [{ variantId, quantity: 1 }]);
+  return (
+    <fieldset className="delivery piece-delivery">
+      <legend>Frete e prazo</legend>
+      <ZipField name="peca.cep" />
+      <DeliveryOptions zip={delivery.zip} quote={quote} />
+      {quote.options && <p className="hint">Frete para uma peça. Com mais peças, a sacola recalcula.</p>}
+    </fieldset>
   );
 }

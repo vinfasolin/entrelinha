@@ -81,7 +81,7 @@ npm run test:e2e
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
-Todos, menos o último, rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
+`screens.spec.ts` percorre as larguras no desktop e `mobile.spec.ts` roda só nos celulares. Os demais rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
 
 ```bash
 npx playwright show-report
@@ -224,7 +224,6 @@ e2e/               testes no navegador
 - **A chamada ao gateway fica fora da transação**, para não segurar locks enquanto a rede responde.
 - **Preço e total vêm do banco**, em centavos inteiros. O cliente envia só variante, quantidade e tipo de entrega.
 - **Na dúvida, não aprova**: timeout, resposta inesperada ou pedido vencido nunca resultam em `paid`.
-
 - **Senha segura no cadastro**: 10 caracteres ou mais, com maiúscula, minúscula, número e caractere especial. A tela marca cada requisito enquanto a pessoa digita, e a API é quem recusa.
 - **Senhas com scrypt** e sessão em cookie `HttpOnly`, `SameSite=Lax`. O banco guarda só o hash do token.
 - **Pedido de outra conta responde 404**, e não 403, para não confirmar que ele existe.
@@ -314,4 +313,7 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 - **Ferramenta:** Claude Code (Anthropic).
 - **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, escolha e recorte das fotos, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
 - **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
-- **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._
+- **Minha revisão:**
+  - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, e as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio.
+  - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo.

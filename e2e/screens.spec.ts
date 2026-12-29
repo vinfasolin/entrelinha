@@ -1,0 +1,60 @@
+import { expect, test, type Page } from '@playwright/test';
+import { buy, addFirstPiece, checkScreen, restock, setGateway, signUp } from './helpers';
+
+const WIDTHS = [320, 390, 768, 1024, 1440];
+
+/** Confere a tela em todas as larguras e guarda uma imagem de cada para revisão visual. */
+async function review(page: Page, name: string) {
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    await checkScreen(page);
+    await page.screenshot({ path: `test-results/telas/${name}-${width}.png`, fullPage: true });
+  }
+}
+
+test.beforeEach(({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Este arquivo já percorre todas as larguras.');
+  test.slow();
+  restock();
+  setGateway('normal');
+  page.on('console', (message) => expect.soft(message.text()).not.toContain('Content Security Policy'));
+});
+
+test('início', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.card h3').first()).toBeVisible();
+  await review(page, 'inicio');
+});
+test('peça', async ({ page }) => {
+  await addFirstPiece(page);
+  await review(page, 'peca');
+});
+test('sacola com erros', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await page.getByRole('button', { name: /^Pagar/ }).click();
+  await review(page, 'sacola');
+});
+test('sacola vazia e página inexistente', async ({ page }) => {
+  await page.goto('/sacola');
+  await review(page, 'vazia');
+  await page.goto('/nao-existe');
+  await review(page, 'inexistente');
+});
+test('pedido pendente e pago', async ({ page }) => {
+  await buy(page);
+  await expect(page.getByLabel('Pix copia e cola')).toBeVisible();
+  await review(page, 'pix');
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByRole('heading', { name: 'Pagamento aprovado' })).toBeVisible();
+  await review(page, 'pago');
+});
+test('conta e histórico', async ({ page }) => {
+  await page.goto('/entrar');
+  await review(page, 'entrar');
+  await signUp(page);
+  await buy(page);
+  await page.goto('/pedidos');
+  await expect(page.locator('.orders li')).toHaveCount(1);
+  await review(page, 'historico');
+});

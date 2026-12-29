@@ -3,3 +3,8 @@
 .git
 .env
 .claude
+
+**/target
+benchmark
+e2e
+test-results

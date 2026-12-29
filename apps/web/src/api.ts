@@ -29,16 +29,17 @@ export interface Transaction {
   events: { from: string | null; to: string; source: string; createdAt: string }[];
 }
 export interface Address { zip: string; street: string; district: string; city: string; state: string }
-export interface ShippingOption { service: 'economy' | 'express'; name: string; priceCents: number; days: number }
+export interface ShippingOption { service: 'economy' | 'express'; name: string; priceCents: number; days: number; source: 'melhor-envio' | 'estimate' }
 export interface OrderPayload {
   customer: { name: string; email: string; phone: string };
   shipping: { zip: string; street: string; number: string; complement: string; district: string; city: string; state: string };
   delivery: ShippingOption['service'];
+  expectedShippingCents: number;
   items: { variantId: number; quantity: number }[];
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string, readonly fields: { path: string; message: string }[] = []) {
+  constructor(readonly status: number, message: string, readonly fields: { path: string; message: string }[] = [], readonly code = '') {
     super(message);
   }
 }
@@ -57,7 +58,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) {
-    throw new ApiError(res.status, body?.error?.message ?? 'A loja está fora do ar. Tente de novo em instantes.', body?.error?.fields);
+    throw new ApiError(res.status, body?.error?.message ?? 'A loja está fora do ar. Tente de novo em instantes.', body?.error?.fields, body?.error?.code);
   }
   return body;
 }

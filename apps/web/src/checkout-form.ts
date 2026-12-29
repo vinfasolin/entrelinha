@@ -38,12 +38,13 @@ export function validate(v: Values): Errors {
   return errors;
 }
 
-export const toPayload = (v: Values, items: OrderPayload['items'], delivery: ShippingOption['service']): OrderPayload => ({
+export const toPayload = (v: Values, items: OrderPayload['items'], delivery: ShippingOption): OrderPayload => ({
   customer: { name: v['customer.name'], email: v['customer.email'], phone: v['customer.phone'] },
   shipping: {
     zip: v['shipping.zip'], street: v['shipping.street'], number: v['shipping.number'],
     complement: v['shipping.complement'], district: v['shipping.district'], city: v['shipping.city'], state: v['shipping.state'],
   },
-  delivery,
+  delivery: delivery.service,
+  expectedShippingCents: delivery.priceCents,
   items,
 });

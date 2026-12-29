@@ -39,7 +39,8 @@ export function Checkout() {
     }));
   });
   const quote = useQuote(zip, items);
-  const chosen = quote.options?.find((o) => o.service === delivery);
+  // Nem todo trecho tem os dois serviços.
+  const chosen = quote.options?.find((o) => o.service === delivery) ?? quote.options?.[0];
   const amount = total(items) + (chosen?.priceCents ?? 0);
 
   const { user } = useAccount();
@@ -64,7 +65,7 @@ export function Checkout() {
     // A pessoa precisa ver o valor do frete antes de pagar.
     if (!chosen) return setFailure('Aguarde o cálculo do frete para continuar.');
 
-    const payload = toPayload(values, items.map(({ variantId, quantity }) => ({ variantId, quantity })), delivery);
+    const payload = toPayload(values, items.map(({ variantId, quantity }) => ({ variantId, quantity })), chosen);
     const body = JSON.stringify(payload);
     if (attempt.current.body !== body) attempt.current = { body, key: crypto.randomUUID() };
     setSending(true);
@@ -79,6 +80,7 @@ export function Checkout() {
       if (error instanceof ApiError && error.fields.length) {
         showErrors(Object.fromEntries(error.fields.map((f) => [f.path, f.message])));
       }
+      if (error instanceof ApiError && error.code === 'shipping_changed') quote.retry();
       setFailure(error instanceof Error ? error.message : 'Algo deu errado. Tente de novo.');
     }
   }
@@ -137,11 +139,12 @@ export function Checkout() {
             <legend>Frete</legend>
             {quote.options?.map((o) => (
               <label key={o.service}>
-                <input type="radio" name="delivery" checked={delivery === o.service} onChange={() => setDelivery(o.service)} />
+                <input type="radio" name="delivery" checked={chosen === o} onChange={() => setDelivery(o.service)} />
                 <span>{o.name}<small>Até {o.days} {o.days === 1 ? 'dia útil' : 'dias úteis'}</small></span>
                 <strong>{money(o.priceCents)}</strong>
               </label>
             ))}
+            {chosen?.source === 'estimate' && <p className="hint">Valores estimados.</p>}
             {quote.error && <Failure message={quote.error.message} retry={quote.retry} />}
             {!quote.options && !quote.error && <p className="hint">{zip.length === 8 ? 'Calculando o frete…' : 'Informe o CEP para ver as opções.'}</p>}
           </fieldset>

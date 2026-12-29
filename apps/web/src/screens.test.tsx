@@ -41,8 +41,8 @@ beforeEach(() => {
     },
     'GET /shipping/quote?zip=01310100&items=1%3A1': {
       body: { data: [
-        { service: 'economy', name: 'Econômica', priceCents: 1290, days: 4 },
-        { service: 'express', name: 'Expressa', priceCents: 1990, days: 1 },
+        { service: 'economy', name: 'Econômica', priceCents: 1290, days: 4, source: 'melhor-envio' },
+        { service: 'express', name: 'Expressa', priceCents: 1990, days: 1, source: 'melhor-envio' },
       ] },
     },
     'GET /orders/p1/payments': { body: { data: [] } },
@@ -130,6 +130,20 @@ describe('checkout', () => {
     await userEvent.click(screen.getByLabelText(/Expressa/));
     expect(screen.getByRole('button', { name: /Pagar R\$\s109,80/ })).toBeTruthy();
     await expectAccessible();
+  });
+
+  it('atualiza o valor quando o frete muda ao pagar', async () => {
+    fillBag();
+    replies['POST /orders'] = { status: 409, body: { error: { code: 'shipping_changed', message: 'O frete mudou.' } } };
+    show('/sacola');
+    await fillForm(userEvent.setup());
+    replies['GET /shipping/quote?zip=01310100&items=1%3A1'] = {
+      body: { data: [{ service: 'economy', name: 'Econômica', priceCents: 1590, days: 4, source: 'estimate' }] },
+    };
+    await userEvent.click(screen.getByRole('button', { name: /^Pagar/ }));
+    expect(await screen.findByRole('button', { name: /Pagar R\$\s105,80/ })).toBeTruthy();
+    expect(screen.getByText('O frete mudou.')).toBeTruthy();
+    expect(screen.getByText('Valores estimados.')).toBeTruthy();
   });
 
   it('deixa preencher à mão quando a busca do CEP falha', async () => {

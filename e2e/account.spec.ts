@@ -4,6 +4,8 @@ import { addFirstPiece, checkScreen, newPerson, signUp, sql } from './helpers';
 const alert = (page: Page) => page.getByRole('alert');
 
 async function signIn(page: Page, email: string, password: string) {
+  // A sacola também tem um campo de e-mail: espera a tela de login aparecer.
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha').fill(password);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -88,7 +90,7 @@ test('entrar no meio da compra volta à sacola, com as peças e os dados', async
   await page.getByRole('link', { name: 'Ver sacola e pagar' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Entre', exact: true }).click();
   await signIn(page, person.email, person.password);
-  await expect(page).toHaveURL(/\/sacola$/);
+  await expect(page).toHaveURL('/sacola');
   await expect(page.getByRole('link', { name: /^Sacola, 1/ })).toBeVisible();
   await expect(page.getByLabel('Nome completo')).toHaveValue(person.name);
   await expect(page.getByLabel('E-mail')).toHaveValue(person.email);
@@ -102,7 +104,7 @@ test('a sessão continua ao recarregar e não fica ao alcance de scripts', async
   const readable = await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(readable).not.toContain('session');
   await page.goto('/entrar');
-  await expect(page).toHaveURL(/\/pedidos$/);
+  await expect(page).toHaveURL('/pedidos');
 });
 
 test('sessão vencida leva ao login e, depois, de volta aos pedidos', async ({ page }) => {

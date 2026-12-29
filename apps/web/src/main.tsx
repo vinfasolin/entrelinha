@@ -1,10 +1,11 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/newsreader/wght-italic.css';
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { AccountProvider, useAccount } from './account';
+import { BagDialog } from './Bag';
 import { CartProvider, useCart } from './cart';
 import { Home, ProductPage } from './Catalog';
 import { Checkout } from './Checkout';
@@ -14,13 +15,22 @@ import { SignIn } from './SignIn';
 import './styles.css';
 
 function App() {
-  const { items } = useCart();
+  const { items, open, setOpen } = useCart();
   const { user } = useAccount();
   const count = items.reduce((n, i) => n + i.quantity, 0);
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    setOpen(false);
   }, [pathname]);
+  // Na página da sacola, a janela só repetiria o que já está na tela.
+  const overlay = pathname !== '/sacola';
+  function openBag(event: MouseEvent) {
+    // Ctrl, Shift ou Cmd: a pessoa quer a página em outra aba.
+    if (!overlay || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    setOpen(true);
+  }
   return (
     <>
       <a className="skip" href="#conteudo">Pular para o conteúdo</a>
@@ -30,7 +40,7 @@ function App() {
           <nav aria-label="Conta e sacola">
             {user === null && <NavLink to="/entrar">Entrar</NavLink>}
             {user && <NavLink to="/pedidos">Pedidos</NavLink>}
-            <NavLink to="/sacola" className="bag" aria-label={`Sacola, ${count} ${count === 1 ? 'item' : 'itens'}`}>Sacola <b key={count}>{count}</b></NavLink>
+            <NavLink to="/sacola" className="bag" onClick={openBag} aria-haspopup={overlay ? 'dialog' : undefined} aria-expanded={overlay ? open : undefined} aria-label={`Sacola, ${count} ${count === 1 ? 'item' : 'itens'}`}>Sacola <b key={count}>{count}</b></NavLink>
           </nav>
         </div>
       </header>
@@ -46,6 +56,7 @@ function App() {
           <Route path="*" element={<div className="wrap page notice"><h1>Página não encontrada</h1><p><Link className="button" to="/">Voltar à loja</Link></p></div>} />
         </Routes>
       </main>
+      <BagDialog />
       <footer><div className="wrap"><p className="brand">Entrelinha<span aria-hidden="true">*</span></p><p><span aria-hidden="true">* </span>Loja fictícia, criada para um desafio técnico. Pagamentos em ambiente de testes. <a href="/api/v1/docs/">Documentação da API</a></p></div></footer>
     </>
   );

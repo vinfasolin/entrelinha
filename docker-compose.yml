@@ -25,7 +25,11 @@ services:
       GATEWAY_BASE_URL: ${DOCKER_GATEWAY_BASE_URL:-http://sandbox:4010/gateway/api/v1}
       GATEWAY_TOKEN: ${GATEWAY_TOKEN:-token_ficticio_do_sandbox_local}
       ENABLE_PAYMENT_SIMULATION: ${ENABLE_PAYMENT_SIMULATION:-false}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-segredo_ficticio_do_sandbox_local}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TRUST_PROXY_HOPS: 1
+      LOGINS_PER_MINUTE: ${LOGINS_PER_MINUTE:-10}
+      WRITES_PER_MINUTE: ${WRITES_PER_MINUTE:-40}
     depends_on:
       db: { condition: service_healthy }
       sandbox: { condition: service_healthy }
@@ -37,6 +41,8 @@ services:
     environment:
       SANDBOX_PORT: 4010
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-token_ficticio_do_sandbox_local}
+      WEBHOOK_URL: http://api:3333/api/v1/webhooks/payments
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-segredo_ficticio_do_sandbox_local}
 
   web:
     profiles: ["full"]

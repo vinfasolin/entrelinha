@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 
 /**
@@ -43,7 +43,40 @@ function sameToken(header: string | undefined, token: string) {
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-export function createSandbox({ token, slowMs = 15_000 }: { token: string; slowMs?: number }): Express {
+interface Options {
+  token: string;
+  slowMs?: number;
+  /** Destino e segredo dos avisos. A documentação oficial não descreve webhooks. */
+  webhook?: { url: string; secret: string; retryMs?: number };
+}
+
+/** Entrega com até 3 tentativas, como fazem os gateways reais. */
+async function deliver({ url, secret, retryMs = 1000 }: NonNullable<Options['webhook']>, event: object) {
+  const body = JSON.stringify(event);
+  let status = 0;
+  let response: unknown = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const time = Math.floor(Date.now() / 1000);
+    const signature = createHmac('sha256', secret).update(`${time}.${body}`).digest('hex');
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': `t=${time},v1=${signature}` },
+        body,
+        signal: AbortSignal.timeout(5000),
+      });
+      status = res.status;
+      response = await res.json().catch(() => null);
+      if (res.ok) return { attempts: attempt, status, response };
+    } catch {
+      status = 0;
+    }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, retryMs));
+  }
+  return { attempts: 3, status, response };
+}
+
+export function createSandbox({ token, slowMs = 15_000, webhook }: Options): Express {
   let scenario: Scenario = 'normal';
   const app = express();
   app.use(express.json({ limit: '32kb' }));
@@ -54,6 +87,14 @@ export function createSandbox({ token, slowMs = 15_000 }: { token: string; slowM
     if (!next) return void res.status(422).json({ error: 'invalid_scenario', available: SCENARIOS });
     scenario = next;
     res.json({ scenario });
+  });
+
+  // Faz o papel do banco: avisa a loja de que o Pix foi pago, recusado etc.
+  app.post('/_sandbox/webhooks', async (req, res) => {
+    if (!webhook) return void res.status(409).json({ error: 'webhook_not_configured' });
+    const { eventId = `evt_${randomUUID()}`, id, reference, amount, status } = req.body ?? {};
+    const event = { id: eventId, type: 'payment.updated', data: { id, reference, amount, status } };
+    res.json({ event, delivery: await deliver(webhook, event) });
   });
 
   const api = express.Router();

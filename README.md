@@ -75,6 +75,7 @@ npm run test:e2e
 | `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
 | `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
 | `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
+| `e2e/gallery.spec.ts` | **Fotos**: carrossel por setas, miniaturas e teclado, lupa que segue o mouse, foto ampliada no toque e carrossel de outras peças |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
@@ -293,9 +294,22 @@ curl -X POST http://localhost:3333/api/v1/orders \
 
 Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. Em erros de validação (422), `fields` lista cada campo.
 
+## Fotos
+
+As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e editar sem custo. Elas foram recortadas em 4:5 e salvas em WebP: 1600 px para a lupa e 720 px para listas e celulares. As pessoas fotografadas não têm relação com a loja, que é fictícia.
+
+| Peça | Autoria | Originais |
+|---|---|---|
+| Camiseta Nota de Rodapé | [MART PRODUCTION](https://www.pexels.com/@mart-production/) | [9558265](https://www.pexels.com/photo/9558265/), [9558761](https://www.pexels.com/photo/9558761/), [9558584](https://www.pexels.com/photo/9558584/), [9558899](https://www.pexels.com/photo/9558899/) |
+| Moletom Capítulo Um | [Angela Roma](https://www.pexels.com/@angela-roma/) | [7479820](https://www.pexels.com/photo/7479820/), [7479808](https://www.pexels.com/photo/7479808/), [7480080](https://www.pexels.com/photo/7480080/), [7479843](https://www.pexels.com/photo/7479843/) |
+| Camisa Margem | [eduardo199o9](https://www.pexels.com/@eduardo199o9-178988127/) | [37741911](https://www.pexels.com/photo/37741911/), [37741913](https://www.pexels.com/photo/37741913/), [37741917](https://www.pexels.com/photo/37741917/), [37741914](https://www.pexels.com/photo/37741914/) |
+| Bolsa Biblioteca | [Artem Podrez](https://www.pexels.com/@artempodrez/) | [6786904](https://www.pexels.com/photo/6786904/), [6786900](https://www.pexels.com/photo/6786900/), [6786901](https://www.pexels.com/photo/6786901/), [6787035](https://www.pexels.com/photo/6787035/) |
+| Boné Parênteses | [MART PRODUCTION](https://www.pexels.com/@mart-production/) | [9558763](https://www.pexels.com/photo/9558763/), [9558600](https://www.pexels.com/photo/9558600/), [9558255](https://www.pexels.com/photo/9558255/), [9558688](https://www.pexels.com/photo/9558688/) |
+| Meia Ponto e Vírgula | [cottonbro studio](https://www.pexels.com/@cottonbro/) | [6727415](https://www.pexels.com/photo/6727415/), [6727414](https://www.pexels.com/photo/6727414/), [6727408](https://www.pexels.com/photo/6727408/) |
+
 ## Uso de inteligência artificial
 
 - **Ferramenta:** Claude Code (Anthropic).
-- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, ilustrações, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
+- **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código da API e do frontend, design, escolha e recorte das fotos, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
 - **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP e testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
 - **Minha revisão:** _A PREENCHER antes da entrega: o que revisei, alterei e testei._

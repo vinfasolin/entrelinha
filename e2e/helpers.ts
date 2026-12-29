@@ -88,7 +88,8 @@ export async function checkScreen(page: Page) {
       const box = el.getBoundingClientRect();
       const name = `<${el.tagName.toLowerCase()} class="${el.className}"> ${(el.textContent ?? '').slice(0, 40)}`;
       if (box.width && (box.right > width + 1 || box.left < -1)) found.push(`fora da tela: ${name}`);
-      if (getComputedStyle(el).overflow === 'visible' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) found.push(`texto vaza: ${name}`);
+      // O campo de texto sempre recorta o próprio conteúdo, mesmo quando o Safari diz que não.
+      if (el.tagName !== 'INPUT' && getComputedStyle(el).overflow === 'visible' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) found.push(`texto vaza: ${name}`);
       if (el.matches('.button') && box.height > 100) found.push(`botão esticado (${Math.round(box.height)} px): ${name}`);
       // Alvos de toque: 44 px de altura, exceto links dentro de frases.
       const inline = el.tagName === 'A' && getComputedStyle(el).display === 'inline';

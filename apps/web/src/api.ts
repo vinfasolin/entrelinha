@@ -3,11 +3,15 @@ export interface Product {
   slug: string; name: string; category: 'vestuario' | 'acessorios'; description: string;
   composition: string; care: string; priceCents: number; illustration: string; color: string; variants: Variant[];
 }
+export type Fulfillment = 'preparing' | 'shipped' | 'delivered';
 export interface Order {
   id: string;
   status: 'awaiting_payment' | 'paid' | 'cancelled' | 'expired';
   totalCents: number; expiresAt: string; createdAt: string; customerEmail: string;
   items: { productName: string; size: string; unitPriceCents: number; quantity: number }[];
+  fulfillment: { status: Fulfillment; trackingCode: string | null; shippedAt: string | null; deliveredAt: string | null } | null;
+  /** Nulo para quem tem apenas o link do pedido. */
+  recipient: { name: string; address: OrderPayload['shipping'] } | null;
   payment: {
     id: string; provider: string; amountCents: number; pixCode: string | null;
     status: 'creating' | 'pending' | 'approved' | 'declined' | 'failed' | 'cancelled' | 'expired';
@@ -15,7 +19,7 @@ export interface Order {
 }
 export interface User { name: string; email: string; role: 'customer' | 'admin' }
 export interface OrderSummary {
-  id: string; status: Order['status']; totalCents: number; createdAt: string;
+  id: string; status: Order['status']; fulfillment: Fulfillment | null; totalCents: number; createdAt: string;
   customerName: string; itemCount: number; firstItem: string;
 }
 export interface OrderPage { data: OrderSummary[]; pagination: { page: number; pageSize: number; total: number } }
@@ -57,13 +61,15 @@ const call = <T,>(path: string, init?: RequestInit) => request<{ data: T }>(path
 const post = <T,>(path: string, body: object = {}, headers = {}) =>
   call<T>(path, { method: 'POST', body: JSON.stringify(body), headers });
 
+const FULFILLMENT = new Set<string>(['preparing', 'shipped', 'delivered'] satisfies Fulfillment[]);
+
 export const api = {
   me: () => call<User | null>('/auth/me'),
   register: (input: { name: string; email: string; password: string }) => post<User>('/auth/register', input),
   login: ({ email, password }: { email: string; password: string }) => post<User>('/auth/login', { email, password }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   history: ({ admin, status, page }: { admin: boolean; status: string; page: number }) => {
-    const query = new URLSearchParams({ page: String(page), ...(status && { status }) });
+    const query = new URLSearchParams({ page: String(page), ...(status && { [FULFILLMENT.has(status) ? 'fulfillment' : 'status']: status }) });
     return request<OrderPage>(`${admin ? '/admin' : ''}/orders?${query}`);
   },
   transactions: (id: string) => call<Transaction[]>(`/orders/${encodeURIComponent(id)}/payments`),
@@ -74,6 +80,8 @@ export const api = {
   createOrder: (payload: OrderPayload, key: string) => post<Order>('/orders', payload, { 'Idempotency-Key': key }),
   pay: (id: string) => post<Order>(`/orders/${id}/payments`),
   cancel: (id: string) => post<Order>(`/orders/${id}/cancel`),
+  ship: (id: string, input: { status: 'shipped'; trackingCode: string } | { status: 'delivered' }) =>
+    post<Order>(`/admin/orders/${id}/fulfillment`, input),
   simulate: (id: string, action: 'approve' | 'decline') => post<Order>(`/orders/${id}/simulate`, { action }),
 };
 

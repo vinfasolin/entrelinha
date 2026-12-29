@@ -179,3 +179,29 @@ test('compra só com o teclado', async ({ page, isMobile }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByText('Na sacola.')).toBeVisible();
 });
+
+test('administrador envia e o cliente acompanha até a entrega', async ({ page, browser }) => {
+  await signUp(page);
+  await buy(page);
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByText('Entregar para Clarice Teste')).toBeVisible();
+  const url = page.url();
+
+  const staffContext = await browser.newContext({ baseURL: new URL(url).origin });
+  const staff = await staffContext.newPage();
+  const { email } = await signUp(staff);
+  sql(`UPDATE users SET role = 'admin' WHERE email = '${email}'`);
+  await staff.goto('/admin');
+  await staff.getByLabel('Situação').selectOption('Em preparação');
+  await staff.locator(`.orders a[href="${new URL(url).pathname}"]`).click();
+  await staff.getByLabel('Código de rastreio (opcional)').fill('aa123456789br');
+  await staff.getByRole('button', { name: 'Marcar como enviado' }).click();
+  await expect(staff.getByRole('heading', { name: 'Pedido a caminho' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('AA123456789BR')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marcar como entregue' })).toBeHidden();
+  await staff.getByRole('button', { name: 'Marcar como entregue' }).click();
+  await expect(staff.getByRole('heading', { name: 'Pedido entregue' })).toBeVisible();
+  await staffContext.close();
+});

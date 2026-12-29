@@ -243,6 +243,9 @@ input:not([type='radio']):focus-visible, select:focus-visible { outline: 3px sol
 .pix .hint { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .simulator { border: 1.5px dashed var(--field); border-radius: 0.5rem; padding: 1.25rem; display: grid; gap: 1rem; }
+.simulator h2 { font-size: 1.3rem; }
+.code { overflow-wrap: anywhere; }
+.recipient { display: grid; font-style: normal; border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: 1rem; overflow-wrap: anywhere; }
 .transactions { border-top: 1px solid var(--rule); padding-top: 1.5rem; }
 .transactions h2 { font-size: 1.3rem; margin-bottom: 0.6rem; }
 .transactions h3 { font-size: 1rem; margin-top: 1rem; }

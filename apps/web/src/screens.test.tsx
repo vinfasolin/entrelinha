@@ -21,6 +21,9 @@ const order = (status: string, payment: string | null) => ({
   customerEmail: 'c•••@example.com', items: [{ productName: 'Camiseta', size: 'M', unitPriceCents: 8990, quantity: 1 }],
   payment: payment && { id: 't1', provider: 'sandbox-local', amountCents: 8990, pixCode: 'PIX-DE-TESTE', status: payment },
 });
+const shipped = (status: string, trackingCode: string | null = null) => ({
+  ...order('paid', 'approved'), fulfillment: { status, trackingCode, shippedAt: null, deliveredAt: null },
+});
 const product = {
   slug: 'camiseta', name: 'Camiseta', category: 'vestuario', description: '', composition: '', care: '',
   priceCents: 8990, illustration: 'tee', color: '#d6404b', variants: [{ id: 1, size: 'M', stock: 3 }],
@@ -189,5 +192,34 @@ describe('conta', () => {
   it('só volta para caminhos da própria loja', () => {
     expect(safePath('/sacola')).toBe('/sacola');
     for (const path of ['https://mal.example', '//mal.example', '/\\mal.example', null]) expect(safePath(path)).toBe('/pedidos');
+  });
+});
+
+describe('envio', () => {
+  it('administrador informa o rastreio e vê o erro do campo', async () => {
+    replies['GET /auth/me'] = { body: { data: { name: 'Machado', email: 'm@example.com', role: 'admin' } } };
+    replies['GET /orders/p1'] = { body: { data: shipped('preparing') } };
+    replies['POST /admin/orders/p1/fulfillment'] = {
+      status: 422, body: { error: { message: 'Confira.', fields: [{ path: 'trackingCode', message: 'Código inválido.' }] } },
+    };
+    show('/pedido/p1');
+    const field = await screen.findByLabelText('Código de rastreio (opcional)');
+    await userEvent.type(field, 'AA1');
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar como enviado' }));
+    expect(await screen.findByText('Código inválido.')).toBeTruthy();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    replies['POST /admin/orders/p1/fulfillment'] = { body: { data: shipped('shipped', 'AA123') } };
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar como enviado' }));
+    expect(await screen.findByRole('heading', { name: 'Pedido a caminho' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Marcar como entregue' })).toBeTruthy();
+    await expectAccessible();
+  });
+
+  it('cliente acompanha, mas não vê as ações de envio', async () => {
+    replies['GET /orders/p1'] = { body: { data: shipped('shipped', 'AA123') } };
+    show('/pedido/p1');
+    expect(await screen.findByText('AA123')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Marcar como/ })).toBeNull();
   });
 });

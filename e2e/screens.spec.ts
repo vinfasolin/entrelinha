@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { buy, addFirstPiece, checkScreen, restock, setGateway, signUp } from './helpers';
+import { buy, addFirstPiece, checkScreen, restock, setGateway, signUp, sql } from './helpers';
 
 const WIDTHS = [320, 390, 768, 1024, 1440];
 
@@ -57,4 +57,12 @@ test('conta e histórico', async ({ page }) => {
   await page.goto('/pedidos');
   await expect(page.locator('.orders li')).toHaveCount(1);
   await review(page, 'historico');
+});
+test('envio', async ({ page }) => {
+  const { email } = await signUp(page);
+  sql(`UPDATE users SET role = 'admin' WHERE email = '${email}'`);
+  await buy(page);
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByRole('heading', { name: 'Envio' })).toBeVisible();
+  await review(page, 'envio');
 });

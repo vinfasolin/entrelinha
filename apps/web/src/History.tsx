@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAccount } from './account';
-import { api, money, type Order } from './api';
+import { api, money, type Fulfillment, type Order } from './api';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 
-const STATUS: Record<Order['status'], string> = {
+const STATUS: Record<Order['status'] | Fulfillment, string> = {
   awaiting_payment: 'Aguardando pagamento',
   paid: 'Pago',
+  preparing: 'Em preparação',
+  shipped: 'Enviado',
+  delivered: 'Entregue',
   cancelled: 'Cancelado',
   expired: 'Expirado',
 };
@@ -82,7 +85,7 @@ function OrderList({ title, admin }: { title: string; admin: boolean }) {
                 <strong>{o.firstItem}{o.itemCount > 1 && ` e mais ${o.itemCount - 1}`}</strong>
                 <small>{new Date(o.createdAt).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })}{admin && `, ${o.customerName}`}</small>
               </span>
-              <span className={`tag ${o.status}`}>{STATUS[o.status]}</span>
+              <span className={`tag ${o.status}`}>{STATUS[o.fulfillment ?? o.status]}</span>
               <span>{money(o.totalCents)}</span>
             </Link>
           </li>

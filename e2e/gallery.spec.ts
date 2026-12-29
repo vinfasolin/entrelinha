@@ -20,7 +20,8 @@ test('toda peça tem ao menos três fotos, e todas carregam', async ({ request }
   }
 });
 
-test('troca de foto por setas, miniaturas e teclado', async ({ page }) => {
+test('troca de foto por setas, miniaturas e teclado', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'No celular não há setas: a troca é pelo dedo ou pelas miniaturas.');
   const gallery = await open(page);
   await expect(gallery.getByRole('status')).toHaveText(/1.*4/);
   await gallery.getByRole('button', { name: 'Próxima foto' }).click();

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { withTransaction, type Db } from '../../db/pool.js';
 import { AppError, notFound } from '../../http/errors.js';
-import { findOrder, type OrderView } from './order-repository.js';
+import type { User } from '../auth/auth-service.js';
+import { canAccess, findOrder, type OrderView } from './order-repository.js';
 import type { CreateOrderInput } from './order-schema.js';
 
 export class OrderService {
@@ -10,17 +11,23 @@ export class OrderService {
     private readonly ttlMinutes: number,
   ) {}
 
-  async get(id: string): Promise<OrderView> {
-    const order = await findOrder(this.db, id);
+  /** Responde 404, e não 403, para não confirmar que o pedido de outra pessoa existe. */
+  async get(id: string, user: User | null): Promise<OrderView> {
+    const order = await findOrder(this.db, id, user);
     if (!order) throw notFound('Pedido');
     return order;
+  }
+
+  async assertAccess(id: string, user: User | null): Promise<void> {
+    const { rows } = await this.db.query<{ user_id: string | null }>('SELECT user_id FROM orders WHERE id = $1', [id]);
+    if (!rows[0] || !canAccess(rows[0].user_id, user)) throw notFound('Pedido');
   }
 
   /**
    * Cria o pedido e reserva o estoque na mesma transação. Repetir a chamada com
    * a mesma chave devolve o pedido original, sem reservar de novo.
    */
-  async create(input: CreateOrderInput, key: string): Promise<{ order: OrderView; created: boolean }> {
+  async create(input: CreateOrderInput, key: string, user: User | null): Promise<{ order: OrderView; created: boolean }> {
     const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
     const result = await withTransaction(this.db, async (tx) => {
@@ -57,9 +64,10 @@ export class OrderService {
       const total = items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
       const { rows } = await tx.query(
         `INSERT INTO orders (customer_name, customer_email, customer_phone, shipping, total_cents,
-                             idempotency_key, request_hash, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute') RETURNING id`,
-        [input.customer.name, input.customer.email, input.customer.phone, input.shipping, total, key, hash, this.ttlMinutes],
+                             idempotency_key, request_hash, expires_at, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + $8 * interval '1 minute', $9) RETURNING id`,
+        [input.customer.name, input.customer.email, input.customer.phone, input.shipping, total, key, hash,
+          this.ttlMinutes, user?.id ?? null],
       );
       const id = rows[0].id as string;
       for (const item of items) {
@@ -73,6 +81,6 @@ export class OrderService {
       return { id, created: true };
     });
 
-    return { order: await this.get(result.id), created: result.created };
+    return { order: await this.get(result.id, user), created: result.created };
   }
 }

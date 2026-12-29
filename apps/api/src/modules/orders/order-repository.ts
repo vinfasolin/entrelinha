@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db/pool.js';
+import type { User } from '../auth/auth-service.js';
 import type { PaymentStatus } from '../payments/payment-state.js';
 
 export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'expired';
@@ -51,10 +52,17 @@ export interface OrderView {
 /** O link do pedido pode ser compartilhado: dados pessoais saem mascarados. */
 const maskEmail = (email: string) => email.replace(/^(.)[^@]*/, '$1•••');
 
-export async function findOrder(db: Queryable, id: string): Promise<OrderView | undefined> {
+/**
+ * Pedido feito com conta só é visto pelo dono ou por um administrador. Pedido de
+ * visitante é aberto a quem tem o link, que contém um UUID aleatório.
+ */
+export const canAccess = (ownerId: string | null, user: User | null) =>
+  ownerId === null || user?.id === ownerId || user?.role === 'admin';
+
+export async function findOrder(db: Queryable, id: string, user: User | null): Promise<OrderView | undefined> {
   const { rows } = await db.query(
     `SELECT o.id, o.status, o.total_cents AS "totalCents", o.expires_at AS "expiresAt",
-            o.created_at AS "createdAt", o.customer_email AS "customerEmail",
+            o.created_at AS "createdAt", o.customer_email AS "customerEmail", o.user_id AS "ownerId",
             (SELECT json_agg(json_build_object('productName', i.product_name, 'size', i.size,
                       'unitPriceCents', i.unit_price_cents, 'quantity', i.quantity) ORDER BY i.variant_id)
                FROM order_items i WHERE i.order_id = o.id) AS items,
@@ -64,6 +72,8 @@ export async function findOrder(db: Queryable, id: string): Promise<OrderView | 
      FROM orders o WHERE o.id = $1`,
     [id],
   );
-  const order = rows[0] as OrderView | undefined;
-  return order && { ...order, customerEmail: maskEmail(order.customerEmail) };
+  if (!rows[0]) return undefined;
+  const { ownerId, ...order } = rows[0] as OrderView & { ownerId: string | null };
+  if (!canAccess(ownerId, user)) return undefined;
+  return { ...order, customerEmail: maskEmail(order.customerEmail) };
 }

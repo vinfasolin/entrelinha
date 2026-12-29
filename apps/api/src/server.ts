@@ -6,7 +6,7 @@ import { createPool } from './db/pool.js';
 import { JuntosSeFazGateway } from './modules/payments/juntosefaz-gateway.js';
 
 const env = loadEnv();
-const log = pino({ level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] });
+const log = pino({ level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'] });
 const db = createPool(env.DATABASE_URL);
 db.on('error', (err) => log.error({ err }, 'conexão ociosa com o banco falhou'));
 
@@ -17,7 +17,14 @@ const gateway = new JuntosSeFazGateway({
 });
 
 await migrate(db);
-const { app, payments } = createApp({ db, gateway, log, env });
+const { app, payments } = createApp({
+  db,
+  gateway,
+  log,
+  env,
+  writesPerMinute: env.WRITES_PER_MINUTE,
+  loginsPerMinute: env.LOGINS_PER_MINUTE,
+});
 
 const server = app.listen(env.PORT, (error) => {
   if (error) throw error;

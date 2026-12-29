@@ -1,42 +1,77 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { Db } from '../../db/pool.js';
 import { AppError } from '../../http/errors.js';
+import type { AuthService } from '../auth/auth-service.js';
 import type { PaymentService } from '../payments/payment-service.js';
+import { historyQuery, listOrders, listTransactions } from './order-history.js';
 import { createOrderSchema, idempotencyKey, uuidParam } from './order-schema.js';
 import type { OrderService } from './order-service.js';
 
-export function orderRoutes(orders: OrderService, payments: PaymentService, simulationEnabled: boolean): Router {
+interface Dependencies {
+  db: Db;
+  auth: AuthService;
+  orders: OrderService;
+  payments: PaymentService;
+  simulationEnabled: boolean;
+}
+
+export function orderRoutes({ db, auth, orders, payments, simulationEnabled }: Dependencies): Router {
   const router = Router();
+
+  router.get('/orders', async (req, res) => {
+    const user = await auth.requireUser(req);
+    res.json(await listOrders(db, historyQuery.parse(req.query), user.id));
+  });
+
+  router.get('/admin/orders', async (req, res) => {
+    await auth.requireAdmin(req);
+    res.json(await listOrders(db, historyQuery.parse(req.query), null));
+  });
 
   router.post('/orders', async (req, res) => {
     const key = idempotencyKey.parse(req.get('Idempotency-Key'));
-    const { order, created } = await orders.create(createOrderSchema.parse(req.body), key);
+    const input = createOrderSchema.parse(req.body);
+    const user = await auth.user(req);
+    const { order, created } = await orders.create(input, key, user);
     res.status(created ? 201 : 200).location(`/api/v1/orders/${order.id}`).json({ data: order });
   });
 
   router.get('/orders/:id', async (req, res) => {
     const { id } = uuidParam.parse(req.params);
-    res.json({ data: await orders.get(id) });
+    res.json({ data: await orders.get(id, await auth.user(req)) });
+  });
+
+  router.get('/orders/:id/payments', async (req, res) => {
+    const { id } = uuidParam.parse(req.params);
+    await orders.get(id, await auth.user(req));
+    res.json({ data: await listTransactions(db, id) });
   });
 
   router.post('/orders/:id/payments', async (req, res) => {
     const { id } = uuidParam.parse(req.params);
+    const user = await auth.user(req);
+    await orders.assertAccess(id, user);
     const { created } = await payments.start(id);
-    res.status(created ? 201 : 200).json({ data: await orders.get(id) });
+    res.status(created ? 201 : 200).json({ data: await orders.get(id, user) });
   });
 
   router.post('/orders/:id/cancel', async (req, res) => {
     const { id } = uuidParam.parse(req.params);
+    const user = await auth.user(req);
+    await orders.assertAccess(id, user);
     await payments.cancel(id);
-    res.json({ data: await orders.get(id) });
+    res.json({ data: await orders.get(id, user) });
   });
 
   router.post('/orders/:id/simulate', async (req, res) => {
     if (!simulationEnabled) throw new AppError(404, 'route_not_found', 'Rota não encontrada.');
     const { id } = uuidParam.parse(req.params);
     const { action } = z.object({ action: z.enum(['approve', 'decline']) }).parse(req.body);
+    const user = await auth.user(req);
+    await orders.assertAccess(id, user);
     await payments.simulate(id, action);
-    res.json({ data: await orders.get(id) });
+    res.json({ data: await orders.get(id, user) });
   });
 
   return router;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -7,31 +8,49 @@ import type { Env } from './config/env.js';
 import type { Db } from './db/pool.js';
 import { errorHandler, routeNotFound } from './http/errors.js';
 import { openapi } from './http/openapi.js';
+import { authRoutes } from './modules/auth/auth-routes.js';
+import { AuthService } from './modules/auth/auth-service.js';
 import { catalogRoutes } from './modules/catalog/catalog.js';
 import { orderRoutes } from './modules/orders/order-routes.js';
 import { OrderService } from './modules/orders/order-service.js';
 import type { PaymentGateway } from './modules/payments/gateway.js';
 import { PaymentService } from './modules/payments/payment-service.js';
+import { webhookRoutes } from './modules/webhooks/webhook-routes.js';
 
 interface Dependencies {
   db: Db;
   gateway: PaymentGateway;
   log: Logger;
-  env: Pick<Env, 'ORDER_TTL_MINUTES' | 'ENABLE_PAYMENT_SIMULATION' | 'TRUST_PROXY_HOPS'>;
+  env: Pick<
+    Env,
+    'ORDER_TTL_MINUTES' | 'ENABLE_PAYMENT_SIMULATION' | 'TRUST_PROXY_HOPS' | 'WEBHOOK_SECRET' | 'COOKIE_SECURE'
+  >;
   writesPerMinute?: number;
+  loginsPerMinute?: number;
 }
 
-export function createApp({ db, gateway, log, env, writesPerMinute = 40 }: Dependencies): {
+export function createApp({ db, gateway, log, env, writesPerMinute = 40, loginsPerMinute = 10 }: Dependencies): {
   app: Express;
   payments: PaymentService;
 } {
+  const auth = new AuthService(db);
   const orders = new OrderService(db, env.ORDER_TTL_MINUTES);
   const payments = new PaymentService(db, gateway, log);
 
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
-  app.use(pinoHttp({ logger: log }));
+  app.use(pinoHttp({
+      logger: log,
+      // O mesmo id vai para o log e para o cliente, o que permite rastrear um erro relatado.
+      genReqId: (_req, res) => {
+        const id = randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+    }));
   app.use(helmet());
+  // Antes do JSON, porque a assinatura é calculada sobre o corpo bruto.
+  app.use('/api/v1', webhookRoutes(payments, env.WEBHOOK_SECRET));
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/health', async (_req, res) => {
@@ -55,7 +74,8 @@ export function createApp({ db, gateway, log, env, writesPerMinute = 40 }: Depen
     res.json({ data: { gateway: gateway.name, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION } });
   });
   api.use(catalogRoutes(db));
-  api.use(orderRoutes(orders, payments, env.ENABLE_PAYMENT_SIMULATION));
+  api.use(authRoutes(auth, { cookieSecure: env.COOKIE_SECURE, attemptsPerMinute: loginsPerMinute }));
+  api.use(orderRoutes({ db, auth, orders, payments, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION }));
   app.use('/api/v1', api);
 
   app.use(routeNotFound);

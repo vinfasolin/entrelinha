@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAccount } from './account';
 import { api, money, type Fulfillment, type Order } from './api';
@@ -33,6 +33,11 @@ function OrderList({ title, admin }: { title: string; admin: boolean }) {
   const status = params.get('status') ?? '';
   const page = Math.max(1, Number(params.get('pagina')) || 1);
   const { data, error, retry } = useLoad(() => api.history({ admin, status, page }), `${admin}|${status}|${page}`);
+  const signedOut = error?.status === 401;
+  useEffect(() => {
+    // Sessão vencida: esquecer a conta leva ao login, que depois volta para cá.
+    if (signedOut) setUser(null);
+  }, [signedOut, setUser]);
   const pages = data ? Math.max(1, Math.ceil(data.pagination.total / data.pagination.pageSize)) : 1;
   const go = (next: { status?: string; page?: number }) => {
     const query = new URLSearchParams();

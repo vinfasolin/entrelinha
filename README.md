@@ -2,7 +2,7 @@
 
 Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
-Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md).
+Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
 ## Tecnologias
 
@@ -33,6 +33,8 @@ Para usar a API em Rust no lugar da de Node, sem mudar mais nada:
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.rust.yml --profile full up -d --build
 ```
+
+Para voltar à de Node, repita o primeiro comando. Detalhes, testes e diferenças estão no [README da versão em Rust](apps/api-rust/README.md).
 
 ### Desenvolvimento
 
@@ -68,7 +70,7 @@ npm test                          # API em Node e frontend
 sh apps/api-rust/cargo.sh test    # API em Rust, sem precisar instalar Rust
 ```
 
-Os testes unitários da API ficam em `apps/api/test/unit` (senha, estados do pagamento, CEP e frete, assinatura do webhook e configuração) e não precisam de banco. Os demais testes da API criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+Os testes unitários da API em Node ficam em `apps/api/test/unit` (senha, estados do pagamento, CEP e frete, assinatura do webhook e configuração) e não precisam de banco. Os demais testes dela criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
 
 #### UI e UX com Playwright
 
@@ -97,7 +99,7 @@ npm run test:e2e
 npx playwright show-report
 ```
 
-O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
+O CI roda a mesma suíte a cada push, uma vez com cada API. A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
 
 ## Variáveis de ambiente
 
@@ -123,7 +125,7 @@ O CI roda a mesma suíte a cada push. A resposta da busca de CEP é simulada nes
 
 Integração escrita para o **Juntos Se Faz (staging)**, seguindo a [documentação pública](https://www.juntosefaz.com.br/gateway/docs).
 
-**Testado no staging oficial em 29/12/2026**, com token próprio, pela API e pelo navegador (desktop, Android e iPhone emulados): criação do Pix, aprovação, recusa com nova tentativa e cancelamento.
+**Testado no staging oficial em 29/12/2026**, com token próprio, pela API e pelo navegador (desktop, Android e iPhone emulados): criação do Pix, aprovação, recusa com nova tentativa e cancelamento. Com a versão em Rust, o mesmo fluxo foi testado pela API.
 
 > **Aviso: sem token, a loja usa uma simulação local, não oficial** (`apps/sandbox`). É o padrão do `.env.example`, porque o token é pessoal e não pode ir para o repositório. Assim, qualquer pessoa executa o projeto sem criar conta no gateway, e o CI testa também as falhas que o staging não permite provocar.
 >
@@ -210,7 +212,7 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 - **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
 - **Frete:** cotado no [Melhor Envio](https://docs.melhorenvio.com.br) (PAC e SEDEX, ambiente de testes), pelas medidas e pelo peso das peças embaladas. Só CEP, medidas, peso e valor das peças são enviados, nunca dados de quem compra. **Testado no serviço real em 29/12/2026.**
 - **O CEP vale para a loja toda.** Informado na página da peça ou na janela da sacola, ele segue até o pagamento, junto com o tipo de entrega. Fica guardado só no navegador.
-- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts`), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
+- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts` em Node, `shipping.rs` em Rust), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
 - **Configuração:** crie uma conta gratuita no [ambiente de testes](https://sandbox.melhorenvio.com.br), gere um token só com a permissão `shipping-calculate` e preencha `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTACT` no `.env`.
 - **O frete não muda em silêncio.** A cotação vale por 10 minutos. Se o valor não for mais o que a pessoa viu, o pedido responde 409 (`shipping_changed`) e a loja mostra o novo.
 - **O valor cobrado é sempre recalculado ao criar o pedido.** O cliente envia só o tipo de entrega.
@@ -324,8 +326,8 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 
 - **Ferramenta:** Claude Code (Anthropic).
 - **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código das duas APIs e do frontend, design, escolha e recorte das fotos, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP comparação automática das respostas das duas APIs, testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, comparação automática das respostas das duas APIs, testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
 - **Minha revisão:**
-  - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, e as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio.
+  - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio, e uma segunda versão da API em Rust, para comparar o desempenho.
   - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
   - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo.

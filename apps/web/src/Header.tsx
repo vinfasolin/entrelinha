@@ -50,6 +50,7 @@ function AccountLinks() {
   return (
     <>
       <Link to="/pedidos" aria-current={pathname === '/pedidos' ? 'page' : undefined}>Pedidos</Link>
+      <Link to="/enderecos" aria-current={pathname === '/enderecos' ? 'page' : undefined}>Endereços</Link>
       {user?.role === 'admin' && <Link to="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>Todos os pedidos</Link>}
       <SignOut />
     </>

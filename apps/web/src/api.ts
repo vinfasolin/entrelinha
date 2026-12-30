@@ -20,7 +20,7 @@ export interface Order {
     status: 'creating' | 'pending' | 'approved' | 'declined' | 'failed' | 'cancelled' | 'expired';
   } | null;
 }
-export interface User { name: string; email: string; role: 'customer' | 'admin' }
+export interface User { name: string; email: string; role: 'customer' | 'admin'; /** Nulo até a primeira compra. */ phone: string | null }
 export interface OrderSummary {
   id: string; status: Order['status']; fulfillment: Fulfillment | null; totalCents: number; createdAt: string;
   customerName: string; itemCount: number; firstItem: string;
@@ -39,6 +39,9 @@ export interface OrderPayload {
   expectedShippingCents: number;
   items: { variantId: number; quantity: number }[];
 }
+
+export type AddressInput = OrderPayload['shipping'] & { label: string };
+export interface SavedAddress extends AddressInput { id: string; isDefault: boolean }
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly fields: { path: string; message: string }[] = [], readonly code = '') {
@@ -75,6 +78,11 @@ export const api = {
   register: (input: { name: string; email: string; password: string }) => post<User>('/auth/register', input),
   login: ({ email, password }: { email: string; password: string }) => post<User>('/auth/login', { email, password }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  addresses: () => call<SavedAddress[]>('/addresses'),
+  saveAddress: (input: AddressInput, id?: string) =>
+    call<SavedAddress>(id ? `/addresses/${id}` : '/addresses', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
+  makeDefault: (id: string) => post<SavedAddress>(`/addresses/${id}/default`),
+  removeAddress: (id: string) => request<void>(`/addresses/${id}`, { method: 'DELETE' }),
   history: ({ admin, status, page }: { admin: boolean; status: string; page: number }) => {
     const query = new URLSearchParams({ page: String(page), ...(status && { [FULFILLMENT.has(status) ? 'fulfillment' : 'status']: status }) });
     return request<OrderPage>(`${admin ? '/admin' : ''}/orders?${query}`);

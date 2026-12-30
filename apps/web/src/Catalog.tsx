@@ -106,7 +106,7 @@ export function Home() {
           <dl>
             <div><dt>Pagamento por Pix</dt><dd>O código aparece assim que você confirma o pedido.</dd></div>
             <div><dt>Peças reservadas</dt><dd>O estoque fica guardado para você enquanto o Pix estiver válido.</dd></div>
-            <div><dt>Com ou sem conta</dt><dd>Com uma conta, seus pedidos ficam no histórico. Sem ela, basta guardar o link.</dd></div>
+            <div><dt>Conta criada na compra</dt><dd>Na primeira compra você só escolhe uma senha. Pedidos e endereços ficam guardados.</dd></div>
           </dl>
         </div>
       </section>

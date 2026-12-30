@@ -4,6 +4,7 @@ import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router';
 import { AccountProvider } from './account';
+import { Addresses } from './Addresses';
 import { BagDialog } from './Bag';
 import { CartProvider, useCart } from './cart';
 import { Home, ProductPage } from './Catalog';
@@ -40,6 +41,7 @@ function App() {
           <Route path="pedido/:id" element={<OrderPage />} />
           <Route path="entrar" element={<SignIn />} />
           <Route path="pedidos" element={<History key="meus" />} />
+          <Route path="enderecos" element={<Addresses />} />
           <Route path="admin" element={<History key="admin" admin />} />
           <Route path="*" element={<div className="wrap page notice"><h1>Página não encontrada</h1><p><Link className="button" to="/">Voltar à loja</Link></p></div>} />
         </Routes>

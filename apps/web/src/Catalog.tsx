@@ -4,6 +4,8 @@ import { api, money, type Product } from './api';
 import { DeliveryOptions, ZipField } from './Bag';
 import { useCart } from './cart';
 import { Arrow, Gallery, glide } from './Gallery';
+import { HERO } from './photo-url';
+import { Picture } from './Picture';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 import { useQuote } from './useDelivery';
 
@@ -21,7 +23,7 @@ const SORTS = [
 
 export function Home() {
   useTitle('Roupas e acessórios');
-  const { data, error, retry } = useLoad(() => api.products(), 'products');
+  const { data, error, retry } = useLoad(() => api.products(), 'products', true);
   // Filtros ficam na URL: o botão voltar e links compartilhados funcionam.
   const [params, setParams] = useSearchParams();
   const filter = params.get('categoria') ?? '';
@@ -62,7 +64,7 @@ export function Home() {
           <p>Seis peças de vestuário e acessórios. Cada uma conta do que é feita e como cuidar dela para durar.</p>
           <a className="button light" href="#pecas">Ver as peças</a>
         </div>
-        <img src="/fotos/moletom-capitulo-um-2.webp" srcSet="/fotos/moletom-capitulo-um-2-720.webp 720w, /fotos/moletom-capitulo-um-2.webp 1600w" sizes="(min-width: 56rem) 50vw, 100vw" alt="" width="1600" height="2000" fetchPriority="high" />
+        <Picture {...HERO} alt="" fetchPriority="high" decoding="sync" />
       </section>
       <section className="wrap shelf" aria-labelledby="pecas">
         <div className="shelf-head">
@@ -124,7 +126,7 @@ function Editorial({ products }: { products: Product[] }) {
         const photo = p?.photos[index];
         return p && photo && (
           <Link key={slug} to={`/produto/${slug}`}>
-            <img src={photo.url} srcSet={`${photo.thumbUrl} 720w, ${photo.url} 1600w`} sizes="(min-width: 48rem) 33vw, 100vw" alt="" width="1600" height="2000" loading="lazy" />
+            <Picture url={photo.url} sizes="(min-width: 76rem) 25rem, (min-width: 48rem) 33vw, 70vw" alt="" loading="lazy" />
             <h2>{p.name}</h2>
             <p>{p.description}</p>
           </Link>
@@ -142,7 +144,7 @@ function Card({ product: p }: { product: Product }) {
       <Link to={`/produto/${p.slug}`}>
         <div className="plate">
           {/* A segunda foto aparece ao passar o mouse. */}
-          {p.photos.slice(0, 2).map((photo) => <img key={photo.url} src={photo.thumbUrl} alt="" width="720" height="900" loading="lazy" />)}
+          {p.photos.slice(0, 2).map((photo) => <Picture key={photo.url} url={photo.url} sizes="(min-width: 75rem) 18rem, (min-width: 48rem) 31vw, 50vw" alt="" loading="lazy" />)}
         </div>
         <h3>{p.name}</h3>
         <p className="card-price">{soldOut ? 'Esgotado' : money(p.priceCents)}</p>
@@ -154,10 +156,10 @@ function Card({ product: p }: { product: Product }) {
 
 export function ProductPage() {
   const { slug = '' } = useParams();
-  const { data: products, error, retry } = useLoad(() => api.products(), 'products');
+  const { data: products, error, retry } = useLoad(() => api.products(), 'products', true);
   const product = products?.find((p) => p.slug === slug);
   useTitle(product?.name ?? 'Peça');
-  if (error) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;
+  if (error && !products) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;
   if (!products) return <div className="wrap page"><Loading label="Carregando a peça…" /></div>;
   if (!product)
     return <div className="wrap page notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;

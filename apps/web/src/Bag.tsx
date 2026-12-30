@@ -4,6 +4,7 @@ import { money, type ShippingOption } from './api';
 import { MAX_PER_ITEM, total, useCart } from './cart';
 import { Field } from './Field';
 import { formatZip } from './format';
+import { Picture } from './Picture';
 import { Failure } from './ui';
 import { useQuote } from './useDelivery';
 
@@ -25,7 +26,7 @@ export function BagItems({ disabled = false }: { disabled?: boolean }) {
     <ul ref={list}>
       {items.map((i) => (
         <li key={i.variantId}>
-          <Link className="thumb" to={`/produto/${i.slug}`} tabIndex={-1} aria-hidden="true"><img src={i.photo} alt="" width="720" height="900" /></Link>
+          <Link className="thumb" to={`/produto/${i.slug}`} tabIndex={-1} aria-hidden="true"><Picture url={i.photo} sizes="4.5rem" alt="" /></Link>
           <div><Link to={`/produto/${i.slug}`}>{i.name}</Link><small>Tamanho {i.size}</small></div>
           <span className="amount">{money(i.priceCents * i.quantity)}</span>
           <div className="stepper">

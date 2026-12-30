@@ -37,6 +37,8 @@ small, .hint { font-size: 0.92rem; color: var(--muted); }
 .wrap { width: min(100% - 2 * var(--gap), 76rem); margin-inline: auto; }
 .page { padding-block: clamp(2rem, 5vw, 3.5rem) 5rem; }
 img { max-width: 100%; }
+/* Só escolhe o arquivo; quem ocupa espaço é a foto. */
+picture { display: contents; }
 
 /* Topo e rodapé */
 header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--rule); }
@@ -147,8 +149,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: b
 .card a { display: block; text-decoration: none; }
 .plate { position: relative; background: var(--wash); aspect-ratio: 4 / 5; overflow: hidden; }
 .plate img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.plate img + img { opacity: 0; transition: opacity 0.45s; }
-@media (hover: hover) { .card a:hover img + img { opacity: 1; } }
+.plate picture + picture img { opacity: 0; transition: opacity 0.45s; }
+@media (hover: hover) { .card a:hover picture + picture img { opacity: 1; } }
+/* Sem mouse, a segunda foto nunca apareceria: assim nem é baixada. */
+@media (hover: none) { .plate picture + picture { display: none; } }
 .card h3 { font-size: clamp(1.15rem, 2.4vw, 1.5rem); font-weight: 500; margin-top: 1rem; }
 .card a:hover h3 { text-decoration: underline; }
 .card-price { margin-top: 0.3rem; }
@@ -190,6 +194,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; align-items: b
 .slides:focus-visible { outline-offset: -4px; }
 .slides li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
 .slides img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
+.waiting { aspect-ratio: 4 / 5; }
 .arrow, .magnify { position: absolute; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.92); }
 .arrow:hover:enabled, .magnify:hover { background: var(--ink); color: #fff; }
 .arrow { top: calc(50% - 1.45rem); }

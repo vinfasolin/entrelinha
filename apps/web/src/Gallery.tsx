@@ -1,5 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Photo } from './api';
+import { avif } from './photo-url';
+import { Picture } from './Picture';
 
 const ZOOM = 2.5;
 
@@ -16,6 +18,7 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
   // O Safari não devolve o foco sozinho ao fechar.
   const magnify = useRef<HTMLButtonElement>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [ready, setReady] = useState(false);
   const photo = photos[current];
   if (!photo) return null;
 
@@ -40,7 +43,7 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
     const y = event.clientY - box.top;
     const radius = glass.offsetWidth / 2;
     glass.style.translate = `${x - radius}px ${y - radius}px`;
-    glass.style.backgroundImage = `url("${photo!.url}")`;
+    glass.style.backgroundImage = `image-set(url("${avif(photo!.url, 1600)}") type("image/avif"), url("${photo!.url}") type("image/webp"))`;
     glass.style.backgroundSize = `${box.width * ZOOM}px ${box.height * ZOOM}px`;
     glass.style.backgroundPosition = `${radius - x * ZOOM}px ${radius - y * ZOOM}px`;
     glass.dataset.on = '';
@@ -68,10 +71,14 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
           >
             {photos.map((p, i) => (
               <li key={p.url}>
-                <img
-                  src={p.url} srcSet={`${p.thumbUrl} 720w, ${p.url} 1600w`} sizes="(min-width: 56rem) 50vw, 100vw"
-                  alt={p.alt} width="1600" height="2000" loading={i ? 'lazy' : 'eager'} fetchPriority={i ? 'auto' : 'high'} draggable={false}
-                />
+                {/* As outras esperam a primeira, que é a que a pessoa veio ver. */}
+                {i === 0 || ready || current > 0 ? (
+                  <Picture
+                    url={p.url} sizes="(min-width: 76rem) 38rem, (min-width: 56rem) 50vw, 70vw"
+                    alt={p.alt} loading={i ? 'lazy' : 'eager'} fetchPriority={i ? 'low' : 'high'} draggable={false}
+                    onLoad={() => setReady(true)} onError={() => setReady(true)}
+                  />
+                ) : <div className="waiting" />}
               </li>
             ))}
           </ul>
@@ -88,14 +95,14 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
         {photos.map((p, i) => (
           <li key={p.url}>
             <button onClick={() => go(i)} aria-label={`Ver foto ${i + 1}`} aria-current={i === current ? 'true' : undefined}>
-              <img src={p.thumbUrl} alt="" width="720" height="900" />
+              <Picture url={p.url} sizes="4.5rem" alt="" fetchPriority="low" />
             </button>
           </li>
         ))}
       </ul>
       <dialog className="zoom" ref={zoom} aria-label={`Foto ampliada: ${name}`} onClose={() => { setZoomed(false); magnify.current!.focus(); }}>
         <div className="pan" ref={pan} tabIndex={0} role="group" aria-label="Foto ampliada, role para ver os detalhes">
-          {zoomed && <img src={photo.url} alt={photo.alt} width="1600" height="2000" />}
+          {zoomed && <Picture url={photo.url} sizes="1600px" alt={photo.alt} />}
         </div>
         <button className="close" onClick={() => zoom.current!.close()} aria-label="Fechar foto ampliada">×</button>
       </dialog>

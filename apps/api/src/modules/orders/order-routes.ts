@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '../../db/pool.js';
 import { AppError } from '../../http/errors.js';
+import { uuidParam } from '../../http/fields.js';
 import type { AuthService } from '../auth/auth-service.js';
 import type { PaymentService } from '../payments/payment-service.js';
 import { advanceFulfillment, fulfillmentSchema } from './fulfillment.js';
 import { historyQuery, listOrders, listTransactions } from './order-history.js';
-import { createOrderSchema, idempotencyKey, uuidParam } from './order-schema.js';
+import { createOrderSchema, idempotencyKey } from './order-schema.js';
 import type { OrderService } from './order-service.js';
 
 interface Dependencies {
@@ -40,7 +41,8 @@ export function orderRoutes({ db, auth, orders, payments, simulationEnabled }: D
   router.post('/orders', async (req, res) => {
     const key = idempotencyKey.parse(req.get('Idempotency-Key'));
     const input = createOrderSchema.parse(req.body);
-    const user = await auth.user(req);
+    // Toda compra pertence a uma conta. A loja cria a conta no próprio checkout.
+    const user = await auth.requireUser(req);
     const { order, created } = await orders.create(input, key, user);
     res.status(created ? 201 : 200).location(`/api/v1/orders/${order.id}`).json({ data: order });
   });

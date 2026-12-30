@@ -9,6 +9,8 @@ export interface User {
   name: string;
   email: string;
   role: 'customer' | 'admin';
+  /** Nulo até a primeira compra. */
+  phone: string | null;
 }
 
 export const SESSION_COOKIE = 'entrelinha_session';
@@ -28,7 +30,7 @@ export class AuthService {
   async register(input: { name: string; email: string; password: string }): Promise<User> {
     const { rows } = await this.db.query<User>(
       `INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)
-       ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role`,
+       ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role, phone`,
       [input.name, input.email, await hashPassword(input.password)],
     );
     if (!rows[0]) throw new AppError(409, 'email_taken', 'Já existe uma conta com este e-mail.');
@@ -37,7 +39,7 @@ export class AuthService {
 
   async login(email: string, password: string): Promise<User> {
     const { rows } = await this.db.query<User & { password_hash: string }>(
-      'SELECT id, name, email, role, password_hash FROM users WHERE email = $1',
+      'SELECT id, name, email, role, phone, password_hash FROM users WHERE email = $1',
       [email],
     );
     const valid = await verifyPassword(password, rows[0]?.password_hash ?? (await decoy));
@@ -66,7 +68,7 @@ export class AuthService {
     const token = sessionToken(req);
     if (!token) return null;
     const { rows } = await this.db.query<User>(
-      `SELECT u.id, u.name, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.id, u.name, u.email, u.role, u.phone FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [sha256(token)],
     );

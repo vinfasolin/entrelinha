@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { pino } from 'pino';
 import request from 'supertest';
@@ -32,9 +32,14 @@ const body = (quantity = 1) => ({
   shipping: { zip: '01310-100', street: 'Av. Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', state: 'sp' },
   items: [{ variantId, quantity }],
 });
-const post = (app: ReturnType<typeof build>['app'], path: string, payload: object = {}) =>
-  request(app).post(`/api/v1${path}`).send(payload);
-const createOrder = async (app: ReturnType<typeof build>['app'], quantity = 1) => {
+type App = ReturnType<typeof build>['app'];
+// Quem compra nos testes: toda compra pertence a uma conta. `.set('Cookie', …)` troca de pessoa.
+const TOKEN = 'a'.repeat(64);
+const BUYER = `entrelinha_session=${TOKEN}`;
+const post = (app: App, path: string, payload: object = {}) =>
+  request(app).post(`/api/v1${path}`).set('Cookie', BUYER).send(payload);
+const get = (app: App, path: string) => request(app).get(`/api/v1${path}`).set('Cookie', BUYER);
+const createOrder = async (app: App, quantity = 1) => {
   const res = await post(app, '/orders', body(quantity)).set('Idempotency-Key', randomUUID());
   expect(res.status).toBe(201);
   return res.body.data.id as string;
@@ -62,7 +67,9 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   gateway = new FakeGateway();
-  await db.query('TRUNCATE webhook_events, payment_events, payments, order_items, orders, sessions, users');
+  await db.query('TRUNCATE webhook_events, payment_events, payments, order_items, orders, addresses, sessions, users');
+  const buyer = await db.query(`INSERT INTO users (name, email, password_hash) VALUES ('Compra Teste', 'compra@example.com', '-') RETURNING id`);
+  await db.query(`INSERT INTO sessions VALUES ($1, $2, now() + interval '1 day')`, [createHash('sha256').update(TOKEN).digest('hex'), buyer.rows[0].id]);
   await db.query('UPDATE product_variants SET stock = 5 WHERE id = $1', [variantId]);
 });
 
@@ -249,6 +256,96 @@ describe('criação do pedido', () => {
   });
 });
 
+describe('conta na compra', () => {
+  it('recusa pedido sem conta e não reserva estoque', async () => {
+    const res = await request(build().app).post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body());
+    expect([res.status, res.body.error.code]).toEqual([401, 'unauthenticated']);
+    expect(await stock()).toBe(5);
+  });
+
+  it('a primeira compra guarda o telefone e o endereço padrão; as outras não repetem o endereço', async () => {
+    const { app } = build();
+    await createOrder(app);
+    expect((await get(app, '/auth/me')).body.data.phone).toBe('11912345678');
+    const { data } = (await get(app, '/addresses')).body;
+    expect(data).toEqual([{
+      id: expect.any(String), label: 'Principal', isDefault: true, zip: '01310100', street: 'Av. Paulista', number: '1000',
+      complement: '', district: 'Bela Vista', city: 'São Paulo', state: 'SP',
+    }]);
+    await Promise.all([createOrder(app), createOrder(app)]);
+    expect((await get(app, '/addresses')).body.data).toHaveLength(1);
+  });
+
+  it('compras simultâneas de uma conta nova deixam um só endereço', async () => {
+    const { app } = build();
+    await Promise.all([1, 2, 3, 4].map(() => createOrder(app)));
+    expect((await get(app, '/addresses')).body.data).toHaveLength(1);
+  });
+
+  it('pedido recusado não guarda nada', async () => {
+    const { app } = build();
+    expect((await post(app, '/orders', body(9)).set('Idempotency-Key', randomUUID())).status).toBe(409);
+    expect((await get(app, '/addresses')).body.data).toEqual([]);
+    expect((await get(app, '/auth/me')).body.data.phone).toBeNull();
+  });
+});
+
+describe('endereços', () => {
+  const home = { label: ' Casa ', ...body().shipping, complement: 'Apto 12' };
+  const work = { ...home, label: 'Trabalho', zip: '20040002', city: 'Rio de Janeiro', state: 'RJ' };
+  const list = async (app: App) =>
+    (await get(app, '/addresses')).body.data.map((a: { label: string; isDefault: boolean }) => (a.isDefault ? `*${a.label}` : a.label));
+  const change = (app: App, method: 'put' | 'delete', id: string, payload?: object) =>
+    request(app)[method](`/api/v1/addresses/${id}`).set('Cookie', BUYER).send(payload);
+
+  it('salva, edita, troca o padrão e exclui', async () => {
+    const { app } = build();
+    const first = await post(app, '/addresses', home);
+    expect(first.status).toBe(201);
+    expect(first.body.data).toMatchObject({ label: 'Casa', isDefault: true, state: 'SP', complement: 'Apto 12' });
+    const second = (await post(app, '/addresses', work)).body.data;
+    expect(await list(app)).toEqual(['*Casa', 'Trabalho']);
+    expect((await post(app, `/addresses/${second.id}/default`)).body.data.isDefault).toBe(true);
+    expect(await list(app)).toEqual(['*Trabalho', 'Casa']);
+    const edited = await change(app, 'put', second.id, { ...work, label: 'Escritório', number: '5' });
+    expect(edited.body.data).toMatchObject({ label: 'Escritório', number: '5', isDefault: true });
+    // Sem o padrão, o que sobra assume o lugar.
+    expect((await change(app, 'delete', second.id)).status).toBe(204);
+    expect(await list(app)).toEqual(['*Casa']);
+    expect((await change(app, 'delete', second.id)).status).toBe(404);
+  });
+
+  it('valida os campos', async () => {
+    const { app } = build();
+    const res = await post(app, '/addresses', { ...home, label: ' ', number: '' });
+    expect([res.status, res.body.error.fields]).toEqual([422, [
+      { path: 'label', message: 'Dê um nome ao endereço.' }, { path: 'number', message: 'Informe o número.' },
+    ]]);
+    expect((await post(app, '/addresses', { ...home, state: 'RJ' })).body.error.fields).toEqual([{ path: 'state', message: 'A UF não corresponde ao CEP.' }]);
+  });
+
+  it('ninguém vê nem muda o endereço de outra conta', async () => {
+    const { app } = build();
+    const { id } = (await post(app, '/addresses', home)).body.data;
+    const other = await signUp(app, 'Machado');
+    expect((await other.get('/api/v1/addresses')).body.data).toEqual([]);
+    expect((await other.put(`/api/v1/addresses/${id}`).send(work)).status).toBe(404);
+    expect((await other.post(`/api/v1/addresses/${id}/default`)).status).toBe(404);
+    expect((await other.delete(`/api/v1/addresses/${id}`)).status).toBe(404);
+    for (const method of ['get', 'post'] as const) expect((await request(app)[method]('/api/v1/addresses')).status).toBe(401);
+    expect(await list(app)).toEqual(['*Casa']);
+  });
+
+  it('tem limite, e pedidos simultâneos mantêm um só padrão', async () => {
+    const { app } = build();
+    const all = await Promise.all(Array.from({ length: 12 }, () => post(app, '/addresses', home)));
+    expect(all.filter((r) => r.status === 201)).toHaveLength(10);
+    expect(all.filter((r) => r.body.error?.code === 'address_limit')).toHaveLength(2);
+    await Promise.all(all.slice(0, 10).filter((r) => r.status === 201).map((r) => post(app, `/addresses/${r.body.data.id}/default`)));
+    expect((await list(app)).filter((label: string) => label.startsWith('*'))).toHaveLength(1);
+  });
+});
+
 describe('pagamento', () => {
   it('vai do Pix pendente ao pedido pago e registra a trilha', async () => {
     const { app } = build();
@@ -298,7 +395,7 @@ describe('pagamento', () => {
     await db.query(`UPDATE orders SET expires_at = now() - interval '1 second'`);
     expect((await post(app, `/orders/${id}/simulate`, { action: 'approve' })).status).toBe(409);
     expect(await payments.expireOverdue()).toBe(1);
-    const res = await request(app).get(`/api/v1/orders/${id}`);
+    const res = await get(app, `/orders/${id}`);
     expect(res.body.data).toMatchObject({ status: 'expired', payment: { status: 'expired' } });
     expect(await stock()).toBe(5);
   });
@@ -312,7 +409,7 @@ describe('pagamento', () => {
       return { id: remoteId, status: 'approved', pixCode: null };
     };
     expect((await post(app, `/orders/${id}/simulate`, { action: 'approve' })).status).toBe(409);
-    expect((await request(app).get(`/api/v1/orders/${id}`)).body.data.status).toBe('awaiting_payment');
+    expect((await get(app, `/orders/${id}`)).body.data.status).toBe('awaiting_payment');
   });
 
   it('falha do gateway vira 502, não aprova nada e permite repetir', async () => {
@@ -323,7 +420,7 @@ describe('pagamento', () => {
       throw new GatewayError('http', 'HTTP 500');
     };
     expect((await post(app, `/orders/${id}/payments`)).status).toBe(502);
-    expect((await request(app).get(`/api/v1/orders/${id}`)).body.data.payment.status).toBe('failed');
+    expect((await get(app, `/orders/${id}`)).body.data.payment.status).toBe('failed');
     gateway.createPix = original;
     expect((await post(app, `/orders/${id}/payments`)).status).toBe(201);
   });
@@ -337,7 +434,7 @@ describe('pagamento', () => {
 });
 
 const person = (name: string) => ({ name: `${name} Teste`, email: `${name.toLowerCase()}@example.com`, password: 'Uma senha l0nga!' });
-async function signUp(app: ReturnType<typeof build>['app'], name: string) {
+async function signUp(app: App, name: string) {
   const agent = request.agent(app);
   expect((await agent.post('/api/v1/auth/register').send(person(name))).status).toBe(201);
   return agent;
@@ -358,14 +455,14 @@ describe('contas', () => {
     const { app } = build();
     const agent = await signUp(app, 'Clarice');
     const me = await agent.get('/api/v1/auth/me');
-    expect(me.body.data).toEqual({ name: 'Clarice Teste', email: 'clarice@example.com', role: 'customer' });
+    expect(me.body.data).toEqual({ name: 'Clarice Teste', email: 'clarice@example.com', role: 'customer', phone: null });
     await agent.post('/api/v1/auth/logout').expect(204);
     expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
 
     const login = await post(app, '/auth/login', { email: 'CLARICE@example.com', password: 'Uma senha l0nga!' });
     expect(login.status).toBe(200);
     expect(login.headers['set-cookie']![0]).toMatch(/HttpOnly; SameSite=Lax/);
-    const stored = await db.query('SELECT password_hash, token_hash FROM users, sessions');
+    const stored = await db.query(`SELECT password_hash, token_hash FROM users JOIN sessions ON user_id = id WHERE email = 'clarice@example.com'`);
     expect(stored.rows[0].password_hash).toMatch(/^scrypt\$/);
     expect(login.headers['set-cookie']![0]).not.toContain(stored.rows[0].token_hash);
   });
@@ -405,7 +502,7 @@ describe('contas', () => {
     const emails = ['clarice@example.com', ' Clarice@Example.com ', 'CLARICE@EXAMPLE.COM'];
     const results = await Promise.all(emails.map((email) => post(app, '/auth/register', { ...person('Clarice'), email })));
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
-    expect((await db.query('SELECT email FROM users')).rows).toEqual([{ email: 'clarice@example.com' }]);
+    expect((await db.query(`SELECT email FROM users WHERE email <> 'compra@example.com'`)).rows).toEqual([{ email: 'clarice@example.com' }]);
   });
 
   it('quem já tinha uma senha mais simples continua entrando', async () => {
@@ -440,7 +537,7 @@ describe('contas', () => {
     await db.query(`UPDATE sessions SET expires_at = now() - interval '1 second'`);
     expect((await agent.get('/api/v1/auth/me')).body.data).toBeNull();
     expect((await agent.get('/api/v1/orders')).status).toBe(401);
-    const stolen = (await db.query('SELECT token_hash FROM sessions')).rows[0].token_hash;
+    const stolen = (await db.query('SELECT token_hash FROM sessions LIMIT 1')).rows[0].token_hash;
     for (const token of [stolen, `' OR 1=1 --`, '']) {
       const res = await request(app).get('/api/v1/orders').set('Cookie', `entrelinha_session=${token}`);
       expect(res.status, token).toBe(401);
@@ -486,7 +583,7 @@ describe('autorização e histórico', () => {
   it('pagina e filtra só os pedidos da própria conta', async () => {
     const { app } = build();
     const owner = await signUp(app, 'Clarice');
-    await createOrder(app); // de visitante: não pode aparecer
+    await createOrder(app); // de outra conta: não pode aparecer
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
       ids.unshift((await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data.id);
@@ -510,7 +607,7 @@ describe('autorização e histórico', () => {
     await post(app, `/orders/${id}/payments`);
     await post(app, `/orders/${id}/simulate`, { action: 'decline' });
     await post(app, `/orders/${id}/payments`);
-    const { body: result } = await request(app).get(`/api/v1/orders/${id}/payments`);
+    const { body: result } = await get(app, `/orders/${id}/payments`);
     expect(result.data.map((p: { status: string }) => p.status)).toEqual(['pending', 'declined']);
     expect(result.data[1].events.map((e: { to: string }) => e.to)).toEqual(['creating', 'pending', 'declined']);
   });
@@ -550,7 +647,9 @@ describe('envio', () => {
     const owner = await signUp(app, 'Clarice');
     const mine = (await owner.post('/api/v1/orders').set('Idempotency-Key', randomUUID()).send(body())).body.data;
     expect(mine.recipient).toMatchObject({ name: 'Clarice Teste', address: { zip: '01310100', state: 'SP' } });
+    // Pedido antigo, de quando dava para comprar sem conta.
     const guest = await createOrder(app);
+    await db.query('UPDATE orders SET user_id = NULL WHERE id = $1', [guest]);
     for (const who of [request(app), owner]) {
       expect((await who.get(`/api/v1/orders/${guest}`)).body.data.recipient).toBeNull();
     }
@@ -560,7 +659,7 @@ describe('envio', () => {
 describe('webhooks', () => {
   const sign = (raw: string, secret = WEBHOOK_SECRET, time = Math.floor(Date.now() / 1000)) =>
     `t=${time},v1=${createHmac('sha256', secret).update(`${time}.${raw}`).digest('hex')}`;
-  const send = (app: ReturnType<typeof build>['app'], event: object, signature?: string) => {
+  const send = (app: App, event: object, signature?: string) => {
     const raw = JSON.stringify(event);
     return request(app)
       .post('/api/v1/webhooks/payments')
@@ -568,14 +667,14 @@ describe('webhooks', () => {
       .set('X-Webhook-Signature', signature ?? sign(raw))
       .send(raw);
   };
-  async function pending(app: ReturnType<typeof build>['app']) {
+  async function pending(app: App) {
     const orderId = await createOrder(app);
     await post(app, `/orders/${orderId}/payments`);
     const { rows } = await db.query('SELECT id, provider_id FROM payments WHERE order_id = $1', [orderId]);
     const event = (status: string, extra = {}, id = randomUUID()) => ({
       id, type: 'payment.updated', data: { id: rows[0].provider_id, reference: rows[0].id, amount: 102.8, status, ...extra },
     });
-    const status = async () => (await request(app).get(`/api/v1/orders/${orderId}`)).body.data.status;
+    const status = async () => (await get(app, `/orders/${orderId}`)).body.data.status;
     return { event, status };
   }
 

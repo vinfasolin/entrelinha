@@ -12,6 +12,8 @@ export const emailField = z
   .toLowerCase()
   .pipe(z.email('E-mail inválido.'));
 
+export const uuidParam = z.object({ id: z.uuid('Identificador inválido.') });
+
 export const digits = (pattern: RegExp, message: string) =>
   z
     .string({ error: message })

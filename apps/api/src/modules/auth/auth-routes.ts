@@ -18,7 +18,7 @@ const registerSchema = z.object({
 });
 const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).min(1, 'Informe sua senha.').max(128, 'Use até 128 caracteres.') });
 
-const publicUser = ({ name, email, role }: User) => ({ name, email, role });
+const publicUser = ({ name, email, role, phone }: User) => ({ name, email, role, phone });
 
 export function authRoutes(auth: AuthService, options: { cookieSecure: boolean; attemptsPerMinute: number }): Router {
   const router = Router();

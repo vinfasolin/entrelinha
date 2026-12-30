@@ -1,4 +1,5 @@
 import type { Queryable } from '../../db/pool.js';
+import type { Address } from '../addresses/address-schema.js';
 import type { User } from '../auth/auth-service.js';
 import type { ShippingService } from '../shipping/freight.js';
 import type { Fulfillment } from './fulfillment.js';
@@ -42,11 +43,8 @@ export async function closeOrder(tx: Queryable, id: string, status: Exclude<Orde
   }
 }
 
-interface ShippingAddress {
-  zip: string; street: string; number: string; complement: string;
-  /** Ausente em pedidos antigos. */
-  district?: string; city: string; state: string;
-}
+/** Pedidos antigos não têm bairro. */
+type ShippingAddress = Omit<Address, 'district'> & { district?: string };
 
 export interface OrderView {
   id: string;
@@ -68,8 +66,8 @@ export interface OrderView {
 const maskEmail = (email: string) => email.replace(/^(.)[^@]*/, '$1•••');
 
 /**
- * Pedido feito com conta só é visto pelo dono ou por um administrador. Pedido de
- * visitante é aberto a quem tem o link, que contém um UUID aleatório.
+ * Só o dono e o administrador veem o pedido. Os antigos, feitos sem conta, continuam
+ * abertos a quem tem o link, que contém um UUID aleatório.
  */
 export const canAccess = (ownerId: string | null, user: User | null) =>
   ownerId === null || user?.id === ownerId || user?.role === 'admin';

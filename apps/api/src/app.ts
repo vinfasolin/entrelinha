@@ -9,6 +9,8 @@ import type { Env } from './config/env.js';
 import type { Db } from './db/pool.js';
 import { errorHandler, routeNotFound } from './http/errors.js';
 import { openapi } from './http/openapi.js';
+import { AddressBook } from './modules/addresses/address-book.js';
+import { addressRoutes } from './modules/addresses/address-routes.js';
 import { authRoutes } from './modules/auth/auth-routes.js';
 import { AuthService } from './modules/auth/auth-service.js';
 import { catalogRoutes } from './modules/catalog/catalog.js';
@@ -92,6 +94,7 @@ export function createApp({
   api.use(catalogRoutes(db));
   api.use(shippingRoutes(freight, addresses, writesPerMinute));
   api.use(authRoutes(auth, { cookieSecure: env.COOKIE_SECURE, attemptsPerMinute: loginsPerMinute }));
+  api.use(addressRoutes(auth, new AddressBook(db)));
   api.use(orderRoutes({ db, auth, orders, payments, simulationEnabled: env.ENABLE_PAYMENT_SIMULATION }));
   app.use('/api/v1', api);
 

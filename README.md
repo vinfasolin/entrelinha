@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e endereços salvos e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
@@ -86,11 +86,13 @@ npm run test:e2e
 |---|---|
 | `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
 | `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
-| `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, volta à sacola depois de entrar e link malicioso |
+| `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, entrar no meio da compra e link malicioso |
+| `e2e/addresses.spec.ts` | **Conta na compra e endereços**: cadastro no checkout, e-mail que já tem conta, primeiro endereço como padrão, outro endereço com nome próprio, trocar o padrão, editar e excluir |
 | `e2e/gallery.spec.ts` | **Fotos**: carrossel por setas, miniaturas e teclado, lupa que segue o mouse, foto ampliada no toque e carrossel de outras peças |
 | `e2e/menu.spec.ts` | **Menu**: categorias, busca, conta e menu lateral do celular, em seis larguras |
 | `e2e/mobile.spec.ts` | **Celular**: compra completa por toque, deslizar a foto com o dedo e aparelho deitado (Android e iPhone simulados) |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
+| `e2e/speed.spec.ts` | **Velocidade**: peso máximo da primeira visita, fotos em AVIF, código comprimido, vitrine visível antes do JavaScript e todos os arquivos de foto do catálogo |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
 `screens.spec.ts` percorre as larguras no desktop e `mobile.spec.ts` roda só nos celulares. Os demais rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
@@ -207,6 +209,14 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
   -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 102.80, "status": "approved"}'
 ```
 
+### Conta e endereços
+
+- **Toda compra pertence a uma conta.** Quem não entrou escolhe uma senha no próprio checkout, junto com os dados da compra, e a conta é criada antes do pedido. A API recusa pedido sem sessão (401).
+- **Se o e-mail já tem conta,** a loja pede a senha ali mesmo, sem perder as peças nem o que foi digitado.
+- **A primeira compra guarda** o telefone e o endereço, que vira o padrão. Nas seguintes, os dados já vêm preenchidos.
+- **Até 10 endereços por conta,** chamados de Casa, Trabalho ou como a pessoa quiser, no checkout ou em `/enderecos`. O banco garante um único padrão por conta. Ao excluir o padrão, o mais recente assume.
+- **O pedido guarda uma cópia do endereço.** Editar ou excluir um endereço não muda pedidos já feitos.
+
 ### CEP e frete
 
 - **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
@@ -244,11 +254,24 @@ benchmark/         comparação de desempenho e de respostas
 - **O envio tem estado próprio**, separado do pagamento. Uma `CHECK` garante que só pedido pago tem envio, e cada etapa só pode vir da anterior.
 - **O endereço só aparece** para o dono do pedido, com conta, e para administradores.
 - **A busca acontece no banco**, com `unaccent`, e a ordenação usa uma lista fechada de opções.
+- **Fotos em AVIF, em quatro tamanhos,** com WebP para navegadores antigos. O navegador baixa só o tamanho que vai mostrar.
+- **A abertura da vitrine vem pronta no HTML,** montada no build, e aparece antes do JavaScript. As outras telas ficam em um arquivo à parte, baixado depois da primeira.
 - **Cada resposta traz `X-Request-Id`**, o mesmo id dos logs estruturados.
+
+### Velocidade
+
+Mesma máquina, celular simulado (Pixel 7, rede de 1,6 Mbps com 150 ms de latência, CPU 4 vezes mais lenta), sem nada em cache, mediana de 5 visitas em 30/12/2026:
+
+| Página | Foto principal visível (LCP) | Total baixado |
+|---|--:|--:|
+| Vitrine, antes | 3,5 s | 784 KB |
+| Vitrine, depois | 1,2 s | 280 KB |
+| Peça (Camisa Margem), antes | 8,5 s | 1.503 KB |
+| Peça (Camisa Margem), depois | 2,8 s | 408 KB |
 
 ### Limitações conhecidas
 
-- Pedidos feitos sem conta são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
+- Pedidos antigos, de quando era possível comprar sem conta, são abertos a quem tem o link (UUID aleatório); por isso o e-mail sai mascarado e o endereço não é devolvido.
 - Não há confirmação de e-mail nem recuperação de senha.
 - As medidas das peças embaladas são estimadas, e o ambiente de testes do Melhor Envio pode ter preços diferentes dos reais.
 - Os limites por IP ficam na memória de cada processo.
@@ -264,7 +287,7 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 | GET | `/api/v1/products/:slug` | Detalha um produto |
 | GET | `/api/v1/shipping/address/:zip` | Busca o endereço pelo CEP |
 | GET | `/api/v1/shipping/quote?zip=&items=1:2` | Calcula o frete dos itens (`variante:quantidade`) |
-| POST | `/api/v1/orders` | Cria o pedido |
+| POST | `/api/v1/orders` | Cria o pedido (exige conta) |
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
 | POST | `/api/v1/orders/:id/payments` | Gera o Pix |
 | POST | `/api/v1/orders/:id/cancel` | Cancela o pedido |
@@ -274,11 +297,19 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 | POST | `/api/v1/admin/orders/:id/fulfillment` | Registra envio ou entrega, só para administradores |
 | POST | `/api/v1/auth/register`, `/login`, `/logout` | Conta e sessão |
 | GET | `/api/v1/auth/me` | Conta atual |
+| GET, POST | `/api/v1/addresses` | Endereços da conta |
+| PUT, DELETE | `/api/v1/addresses/:id` | Altera ou exclui um endereço |
+| POST | `/api/v1/addresses/:id/default` | Torna o endereço padrão |
 | POST | `/api/v1/webhooks/payments` | Avisos assinados do gateway |
 | POST | `/api/v1/orders/:id/simulate` | Só em testes: `{"action":"approve"}` ou `"decline"` |
 
 ```bash
-curl -X POST http://localhost:3333/api/v1/orders \
+# Cria a conta e guarda a sessão em cookies.txt
+curl -c cookies.txt -X POST http://localhost:3333/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Clarice Teste", "email": "clarice@example.com", "password": "Uma senha l0nga!"}'
+
+curl -b cookies.txt -X POST http://localhost:3333/api/v1/orders \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: 3f0c8a52-6a0e-4c0e-9d57-0d3a4c1b7e11' \
   -d '{
@@ -301,7 +332,10 @@ curl -X POST http://localhost:3333/api/v1/orders \
     "items": [{"productName": "Camiseta Nota de Rodapé", "size": "P", "unitPriceCents": 8990, "quantity": 1}],
     "delivery": {"service": "economy", "priceCents": 1290, "days": 4},
     "fulfillment": null,
-    "recipient": null,
+    "recipient": {
+      "name": "Clarice Teste",
+      "address": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "complement": "", "district": "Bela Vista", "city": "São Paulo", "state": "SP"}
+    },
     "payment": null
   }
 }
@@ -311,7 +345,7 @@ Erros seguem o formato `{"error": {"code": "out_of_stock", "message": "..."}}`. 
 
 ## Fotos
 
-As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e editar sem custo. Elas foram recortadas em 4:5 e salvas em WebP: 1600 px para a lupa e 720 px para listas e celulares. As pessoas fotografadas não têm relação com a loja, que é fictícia.
+As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e editar sem custo. Elas foram recortadas em 4:5 e salvas em WebP, com 1600 px. `npm run photos` gera a partir delas as versões em AVIF, de 360 a 1600 px. Todos os arquivos estão no repositório, e as migrações cadastram as peças, o estoque e as fotos: uma instalação nova já abre com a vitrine completa. As pessoas fotografadas não têm relação com a loja, que é fictícia.
 
 | Peça | Autoria | Originais |
 |---|---|---|
@@ -330,4 +364,4 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 - **Minha revisão:**
   - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio, e uma segunda versão da API em Rust, para comparar o desempenho.
   - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
-  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta e carregamento mais rápido, com imagens comprimidas.

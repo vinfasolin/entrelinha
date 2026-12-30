@@ -58,7 +58,7 @@ src/main.rs          rotas, cabeçalhos de segurança, log e inicialização
 src/config.rs        variáveis de ambiente
 src/migrate.rs       aplica database/migrations, com a mesma tabela de controle da API em Node
 src/error.rs         formato único dos erros
-src/validation.rs    validação do pedido e dos campos comuns
+src/validation.rs    validação do pedido, dos endereços e dos campos comuns
 src/limit.rs         limite de requisições por IP
 src/catalog.rs       produtos, busca e ordenação
 src/shipping.rs      endereço pelo CEP e frete
@@ -69,6 +69,7 @@ src/webhook.rs       assinatura e leitura dos avisos
 src/fulfillment.rs   envio e entrega
 src/history.rs       histórico e transações
 src/auth.rs          contas, senhas e sessões
+src/addresses.rs     endereços salvos e o padrão de cada conta
 src/docs.rs          página da documentação
 ```
 

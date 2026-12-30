@@ -80,6 +80,29 @@ test('conta e histórico', async ({ page }) => {
   await expect(page.locator('.orders li')).toHaveCount(1);
   await review(page, 'historico');
 });
+test('endereços', async ({ page }) => {
+  await signUp(page);
+  await buy(page);
+  await page.goto('/enderecos');
+  await expect(page.getByRole('heading', { name: /Principal/ })).toBeVisible();
+  await review(page, 'enderecos');
+  await page.getByRole('button', { name: 'Novo endereço' }).click();
+  await page.getByRole('radio', { name: 'Outro' }).check();
+  await page.getByRole('button', { name: 'Salvar endereço' }).click();
+  await review(page, 'endereco-novo');
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await expect(page.getByRole('radio', { name: /Principal/ })).toBeChecked();
+  await review(page, 'sacola-endereco');
+  await page.getByRole('radio', { name: 'Outro endereço' }).check();
+  await review(page, 'sacola-outro');
+});
+test('entrar pela sacola', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click();
+  await review(page, 'sacola-entrar');
+});
 test('envio', async ({ page }) => {
   const { email } = await signUp(page);
   sql(`UPDATE users SET role = 'admin' WHERE email = '${email}'`);

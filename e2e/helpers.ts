@@ -26,7 +26,11 @@ export async function addFirstPiece(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Sua sacola' })).toBeVisible();
 }
 
-export async function fillCheckout(page: Page, email = 'clarice@example.com') {
+/** Preenche como visitante, que cria a conta ali mesmo, ou como quem já entrou. */
+export async function fillCheckout(page: Page, email = newPerson().email) {
+  const visitor = page.getByRole('group', { name: 'Crie sua conta' });
+  await expect(visitor.or(page.getByRole('group', { name: 'Seus dados' }))).toBeVisible();
+  if (await visitor.isVisible()) await page.getByLabel('Senha').fill(newPerson().password);
   await page.getByLabel('Nome completo').fill('Clarice Teste');
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Telefone com DDD').pressSequentially('11912345678');
@@ -35,6 +39,8 @@ export async function fillCheckout(page: Page, email = 'clarice@example.com') {
   await page.route('**/api/v1/shipping/address/*', (route) =>
     route.fulfill({ json: { data: { zip: '01310100', street: 'Avenida Paulista', district: 'Bela Vista', city: 'São Paulo', state: 'SP' } } }),
   );
+  // O CEP de uma compra anterior continua no campo.
+  await page.getByLabel('CEP').fill('');
   await page.getByLabel('CEP').pressSequentially('01310100');
   await expect(page.getByLabel('CEP')).toHaveValue('01310-100');
   await expect(page.getByLabel('Rua')).toHaveValue('Avenida Paulista');
@@ -93,9 +99,9 @@ export async function checkScreen(page: Page) {
       if (el.matches('.button') && box.height > 100) found.push(`botão esticado (${Math.round(box.height)} px): ${name}`);
       // Alvos de toque: 44 px de altura, exceto links dentro de frases.
       const inline = el.tagName === 'A' && getComputedStyle(el).display === 'inline';
-      if (el.matches('a, button, select, input:not([type=radio])') && !inline && box.height < 43.5) found.push(`alvo pequeno (${Math.round(box.height)} px): ${name}`);
+      if (el.matches('a, button, select, input:not([type=radio], [type=checkbox])') && !inline && box.height < 43.5) found.push(`alvo pequeno (${Math.round(box.height)} px): ${name}`);
     }
-    for (const input of document.querySelectorAll<HTMLInputElement>('input:not([type=radio])')) {
+    for (const input of document.querySelectorAll<HTMLInputElement>('input:not([type=radio], [type=checkbox])')) {
       if (input.checkVisibility() && input.clientWidth < 60) found.push(`campo espremido (${input.clientWidth} px): ${input.name}`);
     }
     return found;

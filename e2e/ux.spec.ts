@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFirstPiece, fillCheckout, restock, setGateway } from './helpers';
+import { addFirstPiece, fillCheckout, newPerson, restock, setGateway } from './helpers';
 
 /** Situações reais que costumam fazer alguém desistir da compra. */
 test.beforeEach(() => {
@@ -56,7 +56,9 @@ test('com a busca de CEP fora do ar, dá para comprar preenchendo à mão', asyn
     route.fulfill({ status: 502, json: { error: { code: 'address_unavailable', message: 'Não deu para buscar o endereço agora. Preencha os campos.' } } }),
   );
   await page.getByLabel('Nome completo').fill('Clarice Teste');
-  await page.getByLabel('E-mail').fill('clarice@example.com');
+  const person = newPerson();
+  await page.getByLabel('E-mail').fill(person.email);
+  await page.getByLabel('Senha').fill(person.password);
   await page.getByLabel('Telefone com DDD').fill('11912345678');
   await page.getByLabel('CEP').fill('01310100');
   await expect(page.getByText('Preencha os campos.')).toBeVisible();

@@ -91,14 +91,17 @@ test('clique duplo em criar conta cadastra uma vez só', async ({ page }) => {
   expect(sent).toBe(1);
 });
 
-test('entrar no meio da compra volta à sacola, com as peças e os dados', async ({ page }) => {
+test('entrar no meio da compra não tira ninguém da sacola', async ({ page }) => {
   const person = await signUp(page);
   await signOut(page);
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await addFirstPiece(page);
   await page.getByRole('link', { name: 'Finalizar compra' }).click();
-  await page.getByRole('main').getByRole('link', { name: 'Entre', exact: true }).click();
-  await signIn(page, person.email, person.password);
+  await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByLabel('E-mail').fill(person.email);
+  await page.getByLabel('Senha').fill(person.password);
+  await page.getByRole('button', { name: 'Entrar e continuar' }).click();
+  await expect(page.getByRole('group', { name: 'Seus dados' })).toBeVisible();
   await expect(page).toHaveURL('/sacola');
   await expect(page.getByRole('link', { name: /^Sacola, 1/ })).toBeVisible();
   await expect(page.getByLabel('Nome completo')).toHaveValue(person.name);

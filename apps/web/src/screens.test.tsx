@@ -13,6 +13,7 @@ import { Header } from './Header';
 import { History } from './History';
 import { OrderPage } from './OrderPage';
 import { safePath, SignIn } from './SignIn';
+import { forget } from './ui';
 
 type Reply = { status?: number; body: unknown };
 let replies: Record<string, Reply | (() => Reply)>;
@@ -41,6 +42,7 @@ const work = { ...home, id: 'a2', label: 'Trabalho', isDefault: false, zip: '200
 const password = 'Uma senha l0nga!';
 
 beforeEach(() => {
+  forget();
   localStorage.clear();
   calls = [];
   replies = {

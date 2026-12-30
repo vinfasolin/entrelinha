@@ -7,15 +7,23 @@ export function useTitle(title: string) {
   }, [title]);
 }
 
-export function useLoad<T>(load: () => Promise<T>, key: string) {
-  const [state, setState] = useState<{ data?: T; error?: ApiError }>({});
+const kept = new Map<string, unknown>();
+export const forget = () => kept.clear();
+
+/** `keep` mostra na hora o que já foi carregado nesta visita, enquanto confere se mudou. */
+export function useLoad<T>(load: () => Promise<T>, key: string, keep = false) {
+  const before = () => (keep && kept.has(key) ? { data: kept.get(key) as T } : {});
+  const [state, setState] = useState<{ data?: T; error?: ApiError }>(before);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setState({});
+    setState(before());
     load().then(
-      (data) => active && setState({ data }),
-      (error) => active && setState({ error }),
+      (data) => {
+        if (keep) kept.set(key, data);
+        if (active) setState({ data });
+      },
+      (error) => active && setState({ ...before(), error }),
     );
     return () => {
       active = false;

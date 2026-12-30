@@ -11,5 +11,8 @@ export const webpSet = (url: string) => `${base(url)}-720.webp 720w, ${base(url)
  * para a resolução cheia não se vê, e o arquivo cai pela metade.
  */
 
+/** Foto principal na página da peça. */
+export const PIECE_SIZES = '(min-width: 76rem) 38rem, (min-width: 56rem) 50vw, 70vw';
+
 /** A foto de abertura também é pedida pelo HTML, antes de o JavaScript chegar (`vite.config.ts`). */
 export const HERO = { url: '/fotos/moletom-capitulo-um-2.webp', sizes: '(min-width: 56rem) 50vw, 70vw' };

@@ -22,7 +22,7 @@ test('a primeira visita é leve: fotos em AVIF e código comprimido', async ({ p
     const photos = files.filter((f) => f.url.startsWith('/fotos/'));
     expect(photos.length).toBeGreaterThan(0);
     expect(photos.filter((f) => !f.url.endsWith('.avif')).map((f) => f.url)).toEqual([]);
-    for (const file of files.filter((f) => /\.(js|css)$/.test(f.url))) expect(file.encoding, file.url).toBe('gzip');
+    for (const file of files.filter((f) => /\.(js|css)$/.test(f.url))) expect(file.encoding, file.url).toMatch(/^(br|gzip)$/);
     page.removeAllListeners('requestfinished');
   }
 });
@@ -34,6 +34,25 @@ test('a vitrine já vem pronta no HTML, antes do JavaScript', async ({ browser, 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Roupa para quem lê até a nota de rodapé');
   await expect(page.locator('.hero img')).toBeVisible();
   await context.close();
+});
+
+test('a foto da peça vem no HTML e continua lá quando a página assume', async ({ page, browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const plain = await context.newPage();
+  await plain.goto('/produto/camisa-margem');
+  await expect(plain.locator('.gallery img')).toBeVisible();
+  const before = await plain.locator('.gallery img').boundingBox();
+  await context.close();
+  await page.goto('/produto/camisa-margem');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Camisa Margem');
+  const after = await page.locator('.slides img').first().boundingBox();
+  expect(Math.abs(after!.width - before!.width)).toBeLessThan(20);
+  expect(Math.abs(after!.y - before!.y)).toBeLessThan(2);
+});
+
+test('endereço de peça que não existe abre a loja com o aviso', async ({ page }) => {
+  await page.goto('/produto/nao-existe');
+  await expect(page.getByRole('heading', { name: 'Peça não encontrada' })).toBeVisible();
 });
 
 test('toda foto do catálogo existe em cada tamanho e formato', async ({ request }) => {

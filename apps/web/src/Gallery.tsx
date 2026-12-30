@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Photo } from './api';
-import { avif } from './photo-url';
+import { avif, PIECE_SIZES } from './photo-url';
 import { Picture } from './Picture';
 
 const ZOOM = 2.5;
@@ -74,7 +74,7 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
                 {/* As outras esperam a primeira, que é a que a pessoa veio ver. */}
                 {i === 0 || ready || current > 0 ? (
                   <Picture
-                    url={p.url} sizes="(min-width: 76rem) 38rem, (min-width: 56rem) 50vw, 70vw"
+                    url={p.url} sizes={PIECE_SIZES}
                     alt={p.alt} loading={i ? 'lazy' : 'eager'} fetchPriority={i ? 'low' : 'high'} draggable={false}
                     onLoad={() => setReady(true)} onError={() => setReady(true)}
                   />
@@ -111,4 +111,11 @@ export function Gallery({ photos, name }: { photos: Photo[]; name: string }) {
 }
 
 const icon = { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
+/** A foto principal, antes de os dados da peça chegarem. */
+export const GalleryPreview = ({ slug }: { slug: string }) => (
+  <div className="gallery"><div className="stage"><div className="frame"><ul className="slides"><li>
+    <Picture url={`/fotos/${slug}-1.webp`} sizes={PIECE_SIZES} alt="" fetchPriority="high" decoding="sync" />
+  </li></ul></div></div></div>
+);
+
 export const Arrow = () => <svg {...icon}><path d="m9 5 7 7-7 7" /></svg>;

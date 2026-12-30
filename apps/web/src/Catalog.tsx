@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { preload } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, money, type Product } from './api';
 import { DeliveryOptions, ZipField } from './Bag';
 import { useCart } from './cart';
-import { Arrow, Gallery, glide } from './Gallery';
-import { HERO } from './photo-url';
+import { Arrow, Gallery, GalleryPreview, glide } from './Gallery';
+import { avif, avifSet, HERO, PIECE_SIZES } from './photo-url';
 import { Picture } from './Picture';
 import { Failure, Loading, useLoad, useTitle } from './ui';
 import { useQuote } from './useDelivery';
@@ -139,9 +140,14 @@ function Editorial({ products }: { products: Product[] }) {
 function Card({ product: p }: { product: Product }) {
   const soldOut = p.variants.every((v) => v.stock === 0);
   const sizes = p.variants.filter((v) => v.stock > 0).map((v) => v.size).join(', ');
+  // Ao apontar ou tocar na peça, adianta a foto principal da próxima página.
+  const ahead = () => {
+    const url = p.photos[0]?.url;
+    if (url) preload(avif(url, 1080), { as: 'image', type: 'image/avif', imageSrcSet: avifSet(url), imageSizes: PIECE_SIZES });
+  };
   return (
     <li className="card">
-      <Link to={`/produto/${p.slug}`}>
+      <Link to={`/produto/${p.slug}`} onPointerEnter={ahead} onFocus={ahead}>
         <div className="plate">
           {/* A segunda foto aparece ao passar o mouse. */}
           {p.photos.slice(0, 2).map((photo) => <Picture key={photo.url} url={photo.url} sizes="(min-width: 75rem) 18rem, (min-width: 48rem) 31vw, 50vw" alt="" loading="lazy" />)}
@@ -160,7 +166,10 @@ export function ProductPage() {
   const product = products?.find((p) => p.slug === slug);
   useTitle(product?.name ?? 'Peça');
   if (error && !products) return <div className="wrap page"><Failure message={error.message} retry={retry} /></div>;
-  if (!products) return <div className="wrap page"><Loading label="Carregando a peça…" /></div>;
+  if (!products)
+    return __PIECES__.includes(slug)
+      ? <div className="wrap product"><GalleryPreview slug={slug} /><div className="product-info"><Loading label="Carregando a peça…" /></div></div>
+      : <div className="wrap page"><Loading label="Carregando a peça…" /></div>;
   if (!product)
     return <div className="wrap page notice"><h1>Peça não encontrada</h1><p><Link to="/">Ver todas as peças</Link></p></div>;
   const others = products.filter((p) => p !== product);

@@ -439,4 +439,5 @@ html:has(.bag-dialog[open]) { overflow: hidden; }
 .notice { display: grid; gap: 1rem; justify-items: start; padding-block: 2rem; }
 .notice.page { padding-block: clamp(3rem, 10vw, 7rem); }
 .notice.error { background: #fdecee; padding: 1rem 1.25rem; }
+.welcome { background: var(--wash); padding: 0.85rem 1rem; }
 .loading { padding-block: 1rem; color: var(--muted); }

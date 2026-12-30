@@ -25,6 +25,7 @@ export function Checkout() {
   const form = useRef<HTMLFormElement>(null);
   // Repetir o mesmo envio reaproveita a chave; mudar os dados gera outra.
   const attempt = useRef({ body: '', key: '' });
+  const justCreated = useRef(false);
   const [typed, setTyped] = useState<Values>(() => ({ ...EMPTY, 'shipping.zip': formatZip(delivery.zip) }));
   const [password, setPassword] = useState('');
   /** Quem não entrou cria a conta aqui mesmo, ou entra na que já tem. */
@@ -144,6 +145,7 @@ export function Checkout() {
         const { name, email } = payload.customer;
         owner = await account(api.register({ name, email, password }));
         setUser(owner);
+        justCreated.current = true;
         setPassword('');
       }
       if (naming) {
@@ -156,7 +158,7 @@ export function Checkout() {
       // Se o Pix falhar aqui, o pedido já existe e a próxima tela permite repetir.
       await api.pay(order.id).catch(() => undefined);
       setUser({ ...owner, phone: payload.customer.phone.replace(/\D/g, '') });
-      await navigate(`/pedido/${order.id}`);
+      await navigate(`/pedido/${order.id}`, { state: { accountCreated: justCreated.current } });
       clear();
     } catch (error) {
       setSending(false);

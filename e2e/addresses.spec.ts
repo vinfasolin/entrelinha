@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFirstPiece, buy, fillCheckout, openAccount, restock, setGateway, signOut, sql } from './helpers';
+import { addFirstPiece, buy, fillCheckout, newPerson, openAccount, restock, setGateway, signOut, sql } from './helpers';
 
 test.beforeEach(({ page }) => {
   restock();
@@ -24,6 +24,28 @@ test('visitante compra e sai com conta, telefone e endereço padrão', async ({ 
   await expect(page.getByLabel('Telefone com DDD')).toHaveValue('(11) 91234-5678');
   await page.getByRole('button', { name: /^Pagar R/ }).click();
   await expect(page.getByLabel('Pix copia e cola')).toBeVisible();
+});
+
+test('a conta criada na compra já entra, continua aberta e aceita a senha escolhida', async ({ page }) => {
+  await buy(page);
+  await expect(page.getByText('Sua conta foi criada e você já entrou nela.')).toBeVisible();
+  await page.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(page.getByRole('heading', { name: 'Pagamento aprovado' })).toBeVisible();
+  const order = new URL(page.url()).pathname;
+
+  // Recarregar não derruba a sessão.
+  await page.reload();
+  await page.getByRole('link', { name: 'Ver meus pedidos' }).click();
+  await expect(page.locator(`.orders a[href="${order}"]`)).toBeVisible();
+  const { data } = await (await page.request.get('/api/v1/auth/me')).json();
+
+  // A mesma conta abre depois, com o e-mail e a senha da compra.
+  await signOut(page);
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+  await page.getByLabel('E-mail').fill(data.email);
+  await page.getByLabel('Senha').fill(newPerson().password);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator(`.orders a[href="${order}"]`)).toBeVisible();
 });
 
 test('sem senha não há compra, e a senha fraca é explicada', async ({ page }) => {

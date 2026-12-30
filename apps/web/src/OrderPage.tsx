@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { api, ApiError, money, type Order } from './api';
 import { useAccount } from './account';
 import { formatZip } from './format';
@@ -16,6 +16,7 @@ export function OrderPage() {
 function OrderDetail({ id }: { id: string }) {
   useTitle('Seu pedido');
   const { user } = useAccount();
+  const accountCreated = Boolean(useLocation().state?.accountCreated);
   const { data: config } = useLoad(api.config, 'config');
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState<ApiError>();
@@ -84,6 +85,9 @@ function OrderDetail({ id }: { id: string }) {
           <h1>{status.title}</h1>
           <p>{status.text}</p>
         </div>
+        {accountCreated && user && (
+          <p className="welcome"><strong>Sua conta foi criada e você já entrou nela.</strong> <Link to="/pedidos">Ver meus pedidos</Link></p>
+        )}
         {order.fulfillment?.trackingCode && <p>Código de rastreio: <strong className="code">{order.fulfillment.trackingCode}</strong></p>}
         {user?.role === 'admin' && <ShippingPanel key={order.fulfillment?.status} order={order} onChange={setOrder} />}
         {pending && order.payment?.pixCode && (

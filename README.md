@@ -87,12 +87,12 @@ npm run test:e2e
 | `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
 | `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
 | `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, entrar no meio da compra e link malicioso |
-| `e2e/addresses.spec.ts` | **Conta na compra e endereços**: cadastro no checkout, e-mail que já tem conta, primeiro endereço como padrão, outro endereço com nome próprio, trocar o padrão, editar e excluir |
+| `e2e/addresses.spec.ts` | **Conta na compra e endereços**: cadastro no checkout, e-mail que já tem conta, entrar de novo com a senha da compra, primeiro endereço como padrão, outro endereço com nome próprio, trocar o padrão, editar e excluir |
 | `e2e/gallery.spec.ts` | **Fotos**: carrossel por setas, miniaturas e teclado, lupa que segue o mouse, foto ampliada no toque e carrossel de outras peças |
 | `e2e/menu.spec.ts` | **Menu**: categorias, busca, conta e menu lateral do celular, em seis larguras |
 | `e2e/mobile.spec.ts` | **Celular**: compra completa por toque, deslizar a foto com o dedo e aparelho deitado (Android e iPhone simulados) |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
-| `e2e/speed.spec.ts` | **Velocidade**: peso máximo da primeira visita, fotos em AVIF, código comprimido, vitrine visível antes do JavaScript e todos os arquivos de foto do catálogo |
+| `e2e/speed.spec.ts` | **Velocidade**: peso máximo da primeira visita, fotos em AVIF, código comprimido, vitrine e foto da peça visíveis antes do JavaScript e todos os arquivos de foto do catálogo |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
 `screens.spec.ts` percorre as larguras no desktop e `mobile.spec.ts` roda só nos celulares. Os demais rodam em desktop, Android e iPhone emulados. O relatório traz a imagem de cada tela em cada largura:
@@ -215,6 +215,7 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 - **Se o e-mail já tem conta,** a loja pede a senha ali mesmo, sem perder as peças nem o que foi digitado.
 - **A primeira compra guarda** o telefone e o endereço, que vira o padrão. Nas seguintes, os dados já vêm preenchidos.
 - **Até 10 endereços por conta,** chamados de Casa, Trabalho ou como a pessoa quiser, no checkout ou em `/enderecos`. O banco garante um único padrão por conta. Ao excluir o padrão, o mais recente assume.
+- **A conta criada na compra já fica aberta,** e a página do pedido avisa.
 - **O pedido guarda uma cópia do endereço.** Editar ou excluir um endereço não muda pedidos já feitos.
 
 ### CEP e frete
@@ -255,7 +256,7 @@ benchmark/         comparação de desempenho e de respostas
 - **O endereço só aparece** para o dono do pedido, com conta, e para administradores.
 - **A busca acontece no banco**, com `unaccent`, e a ordenação usa uma lista fechada de opções.
 - **Fotos em AVIF, em quatro tamanhos,** com WebP para navegadores antigos. O navegador baixa só o tamanho que vai mostrar.
-- **A abertura da vitrine vem pronta no HTML,** montada no build, e aparece antes do JavaScript. As outras telas ficam em um arquivo à parte, baixado depois da primeira.
+- **A abertura da vitrine e a foto principal de cada peça vêm prontas no HTML,** montado no build, e aparecem antes do JavaScript. As outras telas ficam em um arquivo à parte, baixado depois da primeira.
 - **Cada resposta traz `X-Request-Id`**, o mesmo id dos logs estruturados.
 
 ### Velocidade
@@ -265,9 +266,9 @@ Mesma máquina, celular simulado (Pixel 7, rede de 1,6 Mbps com 150 ms de latên
 | Página | Foto principal visível (LCP) | Total baixado |
 |---|--:|--:|
 | Vitrine, antes | 3,5 s | 784 KB |
-| Vitrine, depois | 1,2 s | 280 KB |
+| Vitrine, depois | 1,1 s | 267 KB |
 | Peça (Camisa Margem), antes | 8,5 s | 1.503 KB |
-| Peça (Camisa Margem), depois | 2,8 s | 408 KB |
+| Peça (Camisa Margem), depois | 1,3 s | 386 KB |
 
 ### Limitações conhecidas
 

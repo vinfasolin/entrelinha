@@ -22,7 +22,9 @@ const normalize = (text) =>
 async function record(base) {
   const log = [];
   let lastCookie;
-  const call = async (name, path, { method = 'GET', body, key, raw, cookie, signature } = {}) => {
+  // Quem compra na maior parte da sequência. Visitante é `cookie: ''`.
+  let buyer = '';
+  const call = async (name, path, { method = 'GET', body, key, raw, cookie = buyer, signature } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }), ...(cookie && { Cookie: cookie }), ...(signature && { 'X-Webhook-Signature': signature }) },
@@ -64,6 +66,13 @@ async function record(base) {
   await call('frete sem dados', '/api/v1/shipping/quote');
   await call('CEP curto', '/api/v1/shipping/address/123');
   await call('CEP de faixa inexistente', '/api/v1/shipping/address/00000000');
+
+  const person = (name) => ({ name: `${name} Teste`, email: `${name}@Example.com`, password: 'Uma senha l0nga!' });
+  await post('pedido sem conta', '/orders', { key: uuid(), body: order([{ variantId: a.id, quantity: 1 }]) });
+  await post('cadastro de quem compra', '/auth/register', { body: person('cecilia') });
+  buyer = lastCookie;
+  await call('conta nova, sem telefone', '/api/v1/auth/me');
+  await call('conta nova, sem endereços', '/api/v1/addresses');
 
   await post('sem chave', '/orders', { body: order([{ variantId: a.id, quantity: 1 }]) });
   await post('json inválido', '/orders', { raw: '{', key: uuid() });
@@ -109,13 +118,34 @@ async function record(base) {
   const ids = await Promise.all(
     Array.from({ length: 5 }, () =>
       fetch(`${base}/api/v1/orders`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': same }, body: JSON.stringify(race),
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': same, Cookie: buyer }, body: JSON.stringify(race),
       }).then(async (r) => (await r.json()).data.id)),
   );
   log.push({ name: 'corrida com a mesma chave', status: 0, body: new Set(ids).size, headers: {} });
 
+  // Endereços: o da primeira compra já está salvo
+  await call('telefone da compra', '/api/v1/auth/me');
+  const [first] = await call('endereço da compra', '/api/v1/addresses');
+  const place = (label, extra = {}) => ({ ...order([]).shipping, label, ...extra });
+  const second = await post('novo endereço', '/addresses', { body: place(' Casa da praia ', { zip: '20040-002', state: 'rj', complement: ' Apto 1 ' }) });
+  await post('endereço vazio', '/addresses', { body: {} });
+  await post('endereço com JSON inválido', '/addresses', { raw: '{' });
+  for (const [name, extra] of [['sem nome', { label: ' ' }], ['campos longos', { label: 'a'.repeat(31), street: 'a'.repeat(161), complement: 'a'.repeat(81) }], ['UF trocada', { state: 'RJ' }],
+    ['UF trocada e sem nome', { state: 'RJ', label: undefined }], ['UF inexistente', { state: 'XX' }], ['CEP inexistente', { zip: '00000000' }]])
+    await post(`endereço ${name}`, '/addresses', { body: { ...place('Casa'), ...extra } });
+  await post('troca o padrão', `/addresses/${second.id}/default`);
+  await call('padrão vem primeiro', '/api/v1/addresses');
+  await call('altera endereço', `/api/v1/addresses/${second.id}`, { method: 'PUT', body: place('Trabalho') });
+  await call('altera com erro', `/api/v1/addresses/${second.id}`, { method: 'PUT', body: place('Trabalho', { number: '' }) });
+  await call('id de endereço inválido', '/api/v1/addresses/abc', { method: 'PUT', body: place('Casa') });
+  await post('padrão inexistente', `/addresses/${uuid()}/default`);
+  await call('exclui o padrão', `/api/v1/addresses/${second.id}`, { method: 'DELETE' });
+  await call('exclui de novo', `/api/v1/addresses/${second.id}`, { method: 'DELETE' });
+  await call('o que sobrou é o padrão', '/api/v1/addresses');
+  for (let i = 0; i < 10; i++) await post(`endereço ${i + 2} de 10`, '/addresses', { body: place('Outro') });
+  await call('endereços de visitante', '/api/v1/addresses', { cookie: '' });
+
   // Contas, permissões e histórico
-  const person = (name) => ({ name: `${name} Teste`, email: `${name}@Example.com`, password: 'Uma senha l0nga!' });
   await post('cadastro inválido', '/auth/register', { body: { name: 'A', email: 'x', password: 'curta' } });
   await post('cadastro vazio', '/auth/register', { body: {} });
   for (const password of ['123456789', 'Uma senha longa!', 'uma senha l0nga!', '', 5, `Aa1!${'a'.repeat(130)}`, 'a'.repeat(130)])
@@ -129,8 +159,11 @@ async function record(base) {
   await post('login sem senha', '/auth/login', { body: { email: 'clarice@example.com' } });
   await post('segundo cadastro', '/auth/register', { body: person('machado') });
   const stranger = lastCookie;
+  await call('altera endereço alheio', `/api/v1/addresses/${first.id}`, { method: 'PUT', cookie: stranger, body: place('Meu') });
+  await post('padrão alheio', `/addresses/${first.id}/default`, { cookie: stranger });
+  await call('exclui endereço alheio', `/api/v1/addresses/${first.id}`, { method: 'DELETE', cookie: stranger });
   await call('conta atual', '/api/v1/auth/me', { cookie: owner });
-  await call('conta de visitante', '/api/v1/auth/me');
+  await call('conta de visitante', '/api/v1/auth/me', { cookie: '' });
   await call('sessão falsa', '/api/v1/auth/me', { cookie: 'entrelinha_session=abc' });
 
   const mine = [];
@@ -140,7 +173,7 @@ async function record(base) {
   await post('segunda tentativa', `/orders/${mine[0]}/payments`, { cookie: owner });
   await call('transações', `/api/v1/orders/${mine[0]}/payments`, { cookie: owner });
   await post('cancelar com conta', `/orders/${mine[1]}/cancel`, { cookie: owner });
-  for (const [who, cookie] of [['visitante', undefined], ['outra conta', stranger]]) {
+  for (const [who, cookie] of [['visitante', ''], ['outra conta', stranger]]) {
     await call(`${who} vê`, `/api/v1/orders/${mine[0]}`, { cookie });
     await call(`${who} vê transações`, `/api/v1/orders/${mine[0]}/payments`, { cookie });
     await post(`${who} paga`, `/orders/${mine[0]}/payments`, { cookie });
@@ -206,7 +239,7 @@ async function record(base) {
 
 const [nodeUrl, rustUrl] = process.argv.slice(2);
 const clean = () =>
-  psql("TRUNCATE webhook_events, payment_events, payments, order_items, orders, sessions, users; UPDATE product_variants SET stock = 20 WHERE size <> 'GG'");
+  psql("TRUNCATE webhook_events, payment_events, payments, order_items, orders, addresses, sessions, users; UPDATE product_variants SET stock = 20 WHERE size <> 'GG'");
 clean();
 const node = await record(nodeUrl);
 clean();

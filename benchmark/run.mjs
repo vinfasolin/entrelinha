@@ -17,8 +17,13 @@ const cgroup = (service, file) => compose(['exec', '-T', service, 'cat', `/sys/f
 const cpu = (service) => Number(/usage_usec (\d+)/.exec(cgroup(service, 'cpu.stat'))[1]);
 const mb = (service, file) => Math.round(Number(cgroup(service, file)) / 1048576);
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+// Mil contas já com sessão: com uma só, todos os pedidos disputariam a mesma linha do banco.
+const token = (n) => String(n).padStart(64, '0');
 const reset = () =>
-  sql('TRUNCATE webhook_events, payment_events, payments, order_items, orders; UPDATE product_variants SET stock = 1000000000');
+  sql(`TRUNCATE webhook_events, payment_events, payments, order_items, orders, addresses, sessions, users;
+    UPDATE product_variants SET stock = 1000000000;
+    WITH people AS (INSERT INTO users (name, email, password_hash) SELECT 'Teste', n || '@example.com', '-' FROM generate_series(1, 1000) n RETURNING id, email)
+    INSERT INTO sessions SELECT encode(sha256(convert_to(lpad(split_part(email, '@', 1), 64, '0'), 'UTF8')), 'hex'), id, now() + interval '1 day' FROM people`);
 
 async function ready(port) {
   for (let i = 0; i < 100; i++) {
@@ -32,7 +37,7 @@ const ms = (text) => {
   return Number(n) * { us: 0.001, ms: 1, s: 1000 }[unit];
 };
 function wrk(api, path, time, script) {
-  const out = compose(['run', '--rm', '--no-deps', 'wrk', '-t1', '-c64', `-d${time}s`, '--latency',
+  const out = compose(['run', '--rm', '--no-deps', 'wrk', '-t1', '-c64', `-d${time}s`, '--latency', '-H', `Cookie: entrelinha_session=${token(1)}`,
     ...(script ? ['-s', `/wrk/${script}`] : []), `http://${api}:3333${path}`]);
   return {
     rps: Math.round(Number(/Requests\/sec:\s+([\d.]+)/.exec(out)[1])),
@@ -51,7 +56,7 @@ const order = {
 const post = async (port, path, body = {}, headers = {}) => {
   const res = await fetch(`http://localhost:${port}/api/v1${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), ...headers },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), Cookie: `entrelinha_session=${token(1)}`, ...headers },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

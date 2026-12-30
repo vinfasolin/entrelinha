@@ -25,6 +25,8 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub role: String,
+    /// Nulo até a primeira compra.
+    pub phone: Option<String>,
 }
 
 impl User {
@@ -126,7 +128,7 @@ pub async fn register(db: &PgPool, body: &Value) -> Result<User> {
     let hash = blocking(move || hash_password(&password)).await?;
     let user: Option<User> = sqlx::query_as(
         "INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)
-         ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role",
+         ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role, phone",
     )
     .bind(name)
     .bind(email)
@@ -171,7 +173,10 @@ pub async fn login(db: &PgPool, body: &Value) -> Result<User> {
             "E-mail ou senha incorretos.".into(),
         ));
     }
-    Ok(sqlx::query_as("SELECT id, name, email, role FROM users WHERE email = $1").bind(email).fetch_one(db).await?)
+    Ok(sqlx::query_as("SELECT id, name, email, role, phone FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_one(db)
+        .await?)
 }
 
 /// Devolve o valor do cabeçalho Set-Cookie.
@@ -201,7 +206,7 @@ pub async fn close_session(db: &PgPool, headers: &HeaderMap) -> Result<String> {
 pub async fn user(db: &PgPool, headers: &HeaderMap) -> Result<Option<User>> {
     let Some(token) = session_token(headers) else { return Ok(None) };
     Ok(sqlx::query_as(
-        "SELECT u.id, u.name, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+        "SELECT u.id, u.name, u.email, u.role, u.phone FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.expires_at > now()",
     )
     .bind(token_hash(token))

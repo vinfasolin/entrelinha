@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { stateOf, zipField } from '../shipping/zip.js';
 
-const text = (max: number, message: string) => z.string({ error: message }).trim().min(1, message).max(max);
+const text = (max: number, message: string) => z.string({ error: message }).trim().min(1, message).max(max, `Use até ${max} caracteres.`);
 
 const fields = {
   zip: zipField,
   street: text(160, 'Informe a rua.'),
   number: text(20, 'Informe o número.'),
-  complement: z.string().trim().max(80).default(''),
+  complement: z.string().trim().max(80, 'Use até 80 caracteres.').default(''),
   district: text(80, 'Informe o bairro.'),
   city: text(80, 'Informe a cidade.'),
   state: z

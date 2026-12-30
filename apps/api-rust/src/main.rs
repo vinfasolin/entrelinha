@@ -1,3 +1,4 @@
+mod addresses;
 mod auth;
 mod catalog;
 mod config;
@@ -23,7 +24,7 @@ use axum::{
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use config::Config;
 use docs::Docs;
@@ -52,7 +53,7 @@ pub struct AppState {
     openapi: Arc<Value>,
 }
 
-fn order_id(raw: &str) -> Result<Uuid> {
+fn uuid(raw: &str) -> Result<Uuid> {
     Uuid::try_parse(raw).map_err(|_| AppError::field("id", "Identificador inválido."))
 }
 
@@ -74,22 +75,23 @@ async fn create_order(
         .and_then(|v| Uuid::try_parse(v).ok())
         .ok_or_else(|| AppError::field("", "Envie um UUID no cabeçalho Idempotency-Key."))?;
     let input = validation::parse_order(&body)?;
-    let user = auth::user(&state.db, &headers).await?;
+    // Toda compra pertence a uma conta. A loja cria a conta no próprio checkout.
+    let user = auth::require_user(&state.db, &headers).await?;
     let ttl = state.config.order_ttl_minutes;
-    let (id, created) = orders::create(&state.db, &state.freight, &input, key, ttl, user.as_ref()).await?;
+    let (id, created) = orders::create(&state.db, &state.freight, &input, key, ttl, &user).await?;
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
     let location = [(header::LOCATION, format!("/api/v1/orders/{id}"))];
-    Ok((status, location, Json(json!({ "data": orders::find(&state.db, id, user.as_ref()).await? }))).into_response())
+    Ok((status, location, Json(json!({ "data": orders::find(&state.db, id, Some(&user)).await? }))).into_response())
 }
 
 async fn show_order(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Value>> {
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     let user = auth::user(&state.db, &headers).await?;
     Ok(Json(json!({ "data": orders::find(&state.db, id, user.as_ref()).await? })))
 }
 
 async fn start_payment(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Response> {
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     let user = auth::user(&state.db, &headers).await?;
     orders::assert_access(&state.db, id, user.as_ref()).await?;
     let created = payments::start(&state.db, &state.gateway, id).await?;
@@ -102,7 +104,7 @@ async fn cancel_order(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Value>> {
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     let user = auth::user(&state.db, &headers).await?;
     orders::assert_access(&state.db, id, user.as_ref()).await?;
     payments::cancel(&state.db, &state.gateway, id).await?;
@@ -118,7 +120,7 @@ async fn simulate(
     if !state.config.simulation_enabled {
         return Err(AppError::route_not_found());
     }
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     let approve = match json_body(body)?["action"].as_str() {
         Some("approve") => true,
         Some("decline") => false,
@@ -156,7 +158,7 @@ async fn advance_fulfillment(
 ) -> Result<Json<Value>> {
     let body = json_body(body)?;
     let user = auth::require_admin(&state.db, &headers).await?;
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     fulfillment::advance(&state.db, id, &fulfillment::parse(&body)?).await?;
     Ok(Json(json!({ "data": orders::find(&state.db, id, Some(&user)).await? })))
 }
@@ -227,7 +229,7 @@ async fn docs_file(State(state): State<AppState>, Path(file): Path<String>) -> R
 }
 
 async fn transactions(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Value>> {
-    let id = order_id(&id)?;
+    let id = uuid(&id)?;
     let user = auth::user(&state.db, &headers).await?;
     orders::assert_access(&state.db, id, user.as_ref()).await?;
     Ok(Json(json!({ "data": history::transactions(&state.db, id).await? })))
@@ -267,6 +269,54 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
 
 async fn me(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>> {
     Ok(Json(json!({ "data": auth::user(&state.db, &headers).await? })))
+}
+
+async fn list_addresses(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>> {
+    let user = auth::require_user(&state.db, &headers).await?;
+    Ok(Json(json!({ "data": addresses::list(&state.db, user.id).await? })))
+}
+
+async fn add_address(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Response> {
+    let body = json_body(body)?;
+    let user = auth::require_user(&state.db, &headers).await?;
+    let saved = addresses::add(&state.db, user.id, &validation::parse_address(&body)?).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "data": saved }))).into_response())
+}
+
+async fn update_address(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Json<Value>> {
+    let body = json_body(body)?;
+    let user = auth::require_user(&state.db, &headers).await?;
+    let id = uuid(&id)?;
+    let saved = addresses::update(&state.db, user.id, id, &validation::parse_address(&body)?).await?;
+    Ok(Json(json!({ "data": saved })))
+}
+
+async fn default_address(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Value>> {
+    let user = auth::require_user(&state.db, &headers).await?;
+    Ok(Json(json!({ "data": addresses::make_default(&state.db, user.id, uuid(&id)?).await? })))
+}
+
+async fn remove_address(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<StatusCode> {
+    let user = auth::require_user(&state.db, &headers).await?;
+    addresses::remove(&state.db, user.id, uuid(&id)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn receive_webhook(
@@ -402,6 +452,9 @@ async fn main() {
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
+        .route("/addresses", get(list_addresses).post(add_address))
+        .route("/addresses/{id}", put(update_address).delete(remove_address))
+        .route("/addresses/{id}/default", post(default_address))
         .route("/admin/orders", get(all_orders))
         .route("/admin/orders/{id}/fulfillment", post(advance_fulfillment))
         .route("/orders", get(my_orders).post(create_order))

@@ -7,6 +7,7 @@ use sqlx::{FromRow, PgConnection, PgPool, types::Json as SqlJson};
 use uuid::Uuid;
 
 use crate::{
+    addresses,
     auth::{User, hex},
     error::{AppError, Result},
     shipping::Freight,
@@ -86,8 +87,8 @@ fn mask_email(email: &str) -> String {
     format!("{first}•••@{domain}")
 }
 
-/// Pedido feito com conta só é visto pelo dono ou por um administrador. Pedido de
-/// visitante é aberto a quem tem o link, que contém um UUID aleatório.
+/// Só o dono e o administrador veem o pedido. Os antigos, feitos sem conta, continuam
+/// abertos a quem tem o link, que contém um UUID aleatório.
 fn can_access(owner: Option<Uuid>, user: Option<&User>) -> bool {
     owner.is_none_or(|owner| user.is_some_and(|u| u.id == owner || u.is_admin()))
 }
@@ -149,7 +150,7 @@ pub async fn create(
     input: &CreateOrder,
     key: Uuid,
     ttl_minutes: f64,
-    user: Option<&User>,
+    user: &User,
 ) -> Result<(Uuid, bool)> {
     let body = serde_json::to_vec(input).map_err(|e| AppError::Unexpected(e.to_string()))?;
     let hash = hex(&Sha256::digest(&body));
@@ -219,7 +220,7 @@ pub async fn create(
     .bind(key)
     .bind(hash)
     .bind(ttl_minutes)
-    .bind(user.map(|u| u.id))
+    .bind(user.id)
     .bind(delivery.price_cents)
     .bind(delivery.service)
     .bind(delivery.days)
@@ -245,6 +246,7 @@ pub async fn create(
             .execute(&mut *tx)
             .await?;
     }
+    addresses::remember_customer(&mut tx, user.id, &input.customer.phone, &input.shipping).await?;
     tx.commit().await?;
     Ok((id, true))
 }

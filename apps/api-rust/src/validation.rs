@@ -14,7 +14,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct CreateOrder {
     pub customer: Customer,
-    pub shipping: Shipping,
+    pub shipping: Address,
     pub delivery: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expected_shipping_cents: Option<i32>,
@@ -27,7 +27,7 @@ pub struct Customer {
     pub phone: String,
 }
 #[derive(Serialize)]
-pub struct Shipping {
+pub struct Address {
     pub zip: String,
     pub street: String,
     pub number: String,
@@ -35,6 +35,11 @@ pub struct Shipping {
     pub district: String,
     pub city: String,
     pub state: String,
+}
+/// Endereço da conta, com o nome que a pessoa deu.
+pub struct SaveAddress {
+    pub label: String,
+    pub address: Address,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,9 +89,9 @@ impl Errors {
         email.unwrap_or_default()
     }
 
-    fn text(&mut self, body: &Value, group: &str, key: &str, max: usize, missing: &str) -> String {
-        let path = format!("{group}.{key}");
-        let Some(value) = body[group][key].as_str() else {
+    fn text(&mut self, fields: &Value, prefix: &str, key: &str, max: usize, missing: &str) -> String {
+        let path = format!("{prefix}{key}");
+        let Some(value) = fields[key].as_str() else {
             self.add(path, missing);
             return String::new();
         };
@@ -95,7 +100,7 @@ impl Errors {
         if length == 0 {
             self.add(path, missing);
         } else if length > max {
-            self.add(path, format!("Too big: expected string to have <={max} characters"));
+            self.add(path, format!("Use até {max} caracteres."));
         }
         value.to_owned()
     }
@@ -110,14 +115,50 @@ impl Errors {
         zip
     }
 
-    fn digits(&mut self, body: &Value, group: &str, key: &str, lengths: &[usize], message: &str) -> String {
-        let digits: String =
-            body[group][key].as_str().unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
+    fn digits(&mut self, value: &Value, path: &str, lengths: &[usize], message: &str) -> String {
+        let digits: String = value.as_str().unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
         if !lengths.contains(&digits.len()) {
-            self.add(format!("{group}.{key}"), message);
+            self.add(path, message);
         }
         digits
     }
+
+    /// O mesmo endereço vale para o pedido (`prefix` "shipping.") e para a conta (sem prefixo).
+    fn address(&mut self, fields: &Value, prefix: &str, required: &[&str]) -> Address {
+        let zip = self.zip(fields["zip"].as_str(), &format!("{prefix}zip"));
+        let street = self.text(fields, prefix, "street", 160, "Informe a rua.");
+        let number = self.text(fields, prefix, "number", 20, "Informe o número.");
+        let complement = fields["complement"].as_str().unwrap_or_default().trim().to_owned();
+        if complement.chars().count() > 80 {
+            self.add(format!("{prefix}complement"), "Use até 80 caracteres.");
+        }
+        let district = self.text(fields, prefix, "district", 80, "Informe o bairro.");
+        let city = self.text(fields, prefix, "city", 80, "Informe a cidade.");
+        let path = format!("{prefix}state");
+        let state = fields["state"].as_str().map(|s| s.trim().to_uppercase());
+        match &state {
+            None => self.add(&path, "Informe a UF."),
+            Some(s) if !STATES.contains(&s.as_str()) => self.add(&path, "UF inválida."),
+            _ => {}
+        }
+        let state = state.unwrap_or_default();
+        // Só faz sentido comparar quando todos os campos vieram.
+        if required.iter().all(|key| fields[key].is_string()) && state_of(&zip) != Some(state.as_str()) {
+            self.add(path, "A UF não corresponde ao CEP.");
+        }
+        Address { zip, street, number, complement, district, city, state }
+    }
+}
+
+const ADDRESS: [&str; 6] = ["zip", "street", "number", "district", "city", "state"];
+
+pub fn parse_address(body: &Value) -> Result<SaveAddress> {
+    let mut e = Errors::default();
+    let label = e.text(body, "", "label", 30, "Dê um nome ao endereço.");
+    let required = [&["label"], ADDRESS.as_slice()].concat();
+    let address = e.address(body, "", &required);
+    e.finish()?;
+    Ok(SaveAddress { label, address })
 }
 
 fn is_email(value: &str) -> bool {
@@ -129,30 +170,9 @@ pub fn parse_order(body: &Value) -> Result<CreateOrder> {
 
     let name = e.name(&body["customer"]["name"], "customer.name");
     let email = e.email(&body["customer"]["email"], "customer.email");
-    let phone = e.digits(body, "customer", "phone", &[10, 11], "Informe o telefone com DDD.");
+    let phone = e.digits(&body["customer"]["phone"], "customer.phone", &[10, 11], "Informe o telefone com DDD.");
 
-    let zip = e.zip(body["shipping"]["zip"].as_str(), "shipping.zip");
-    let street = e.text(body, "shipping", "street", 160, "Informe a rua.");
-    let number = e.text(body, "shipping", "number", 20, "Informe o número.");
-    let complement = body["shipping"]["complement"].as_str().unwrap_or_default().trim().to_owned();
-    if complement.chars().count() > 80 {
-        e.add("shipping.complement", "Too big: expected string to have <=80 characters");
-    }
-    let district = e.text(body, "shipping", "district", 80, "Informe o bairro.");
-    let city = e.text(body, "shipping", "city", 80, "Informe a cidade.");
-    let state = body["shipping"]["state"].as_str().map(|s| s.trim().to_uppercase());
-    if state.is_none() {
-        e.add("shipping.state", "Informe a UF.");
-    }
-    let state = state.unwrap_or_default();
-    let complete = ["zip", "street", "number", "district", "city", "state"].iter().all(|k| body["shipping"][k].is_string());
-    if body["shipping"]["state"].is_string() && !STATES.contains(&state.as_str()) {
-        e.add("shipping.state", "UF inválida.");
-    }
-    // Só faz sentido comparar quando todos os campos do endereço vieram.
-    if complete && state_of(&zip) != Some(state.as_str()) {
-        e.add("shipping.state", "A UF não corresponde ao CEP.");
-    }
+    let shipping = e.address(&body["shipping"], "shipping.", &ADDRESS);
 
     let delivery = body.get("delivery").map_or(Some("economy"), Value::as_str).unwrap_or_default().to_owned();
     if !["economy", "express"].contains(&delivery.as_str()) {
@@ -193,9 +213,43 @@ pub fn parse_order(body: &Value) -> Result<CreateOrder> {
     e.finish()?;
     Ok(CreateOrder {
         customer: Customer { name, email, phone },
-        shipping: Shipping { zip, street, number, complement, district, city, state },
+        shipping,
         delivery,
         expected_shipping_cents,
         items,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn paths(result: Result<SaveAddress>) -> Vec<String> {
+        match result {
+            Err(AppError::Validation(fields)) => fields.into_iter().map(|f| f.path).collect(),
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn checks_a_saved_address() {
+        let body = json!({
+            "label": " Casa da mãe ", "zip": "01310-100", "street": "Av. Paulista", "number": "1000",
+            "district": "Bela Vista", "city": "São Paulo", "state": "sp",
+        });
+        let saved = parse_address(&body).ok().unwrap();
+        assert_eq!((saved.label.as_str(), saved.address.zip.as_str(), saved.address.state.as_str()), ("Casa da mãe", "01310100", "SP"));
+
+        let changed = |key: &str, value: Value| {
+            let mut body = body.clone();
+            body[key] = value;
+            paths(parse_address(&body))
+        };
+        assert_eq!(changed("label", json!(" ")), ["label"]);
+        assert_eq!(changed("label", json!("a".repeat(31))), ["label"]);
+        assert_eq!(changed("state", json!("RJ")), ["state"]);
+        assert_eq!(changed("number", Value::Null), ["number"]);
+    }
 }

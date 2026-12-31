@@ -2,15 +2,15 @@
 
 Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout em ambiente de testes com Pix e, simulados, cartão e boleto, acompanhamento do pagamento à entrega, contas com histórico, endereços salvos e dados editáveis e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
-Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
+**A API é escrita em Rust.** O repositório traz também a mesma API em [Node.js](apps/api/README.md), com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node veio primeiro, e a de Rust foi escrita para comparar as duas: atendeu de 2,0 a 6,0 vezes mais requisições por segundo e usou no máximo 12 MB de memória, contra 58 a 236 MB. Por isso ela é a versão apresentada. Os números, e o que eles não dizem, estão no [comparativo](benchmark/README.md).
 
 ## Projeto publicado
 
-| | Node.js (principal) | Rust |
+| | Rust (apresentada) | Node.js |
 |---|---|---|
-| Loja | https://loja-node.guichatbot.com.br | https://loja-rust.guichatbot.com.br |
-| API | https://loja-node.guichatbot.com.br/api/v1/products | https://loja-rust.guichatbot.com.br/api/v1/products |
-| Documentação da API | https://loja-node.guichatbot.com.br/api/v1/docs/ | https://loja-rust.guichatbot.com.br/api/v1/docs/ |
+| Loja | https://loja-rust.guichatbot.com.br | https://loja-node.guichatbot.com.br |
+| API | https://loja-rust.guichatbot.com.br/api/v1/products | https://loja-node.guichatbot.com.br/api/v1/products |
+| Documentação da API | https://loja-rust.guichatbot.com.br/api/v1/docs/ | https://loja-node.guichatbot.com.br/api/v1/docs/ |
 
 É um ambiente de testes: nada é cobrado, e botões na tela do pedido aprovam ou recusam o pagamento. Use dados fictícios.
 
@@ -18,11 +18,11 @@ Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo ba
 
 | Camada | Escolha | Motivo |
 |---|---|---|
-| API | Node.js 22, Express 5, TypeScript, Zod | Contratos tipados e validação na borda |
-| API alternativa | Rust, axum, sqlx | Comparação de desempenho |
-| Banco | PostgreSQL 17, SQL direto com `pg` | Transações, locks e constraints ficam explícitos |
+| API | Rust, axum, tokio | Desempenho, pouca memória e erros pegos na compilação |
+| API alternativa | Node.js 22, Express 5, TypeScript, Zod | Primeira versão, mantida como referência e para a comparação |
+| Banco | PostgreSQL 17, SQL direto com `sqlx` | Transações, locks e constraints ficam explícitos |
 | Web | React 19, Vite | SPA separada, que consome só a própria API |
-| Testes | Vitest, Supertest, Testing Library, Playwright, axe | Da regra de negócio à tela, contra um PostgreSQL real |
+| Testes | cargo test, Playwright, axe, Vitest, Testing Library, Supertest | Da regra de negócio à tela, contra um PostgreSQL real |
 | Execução | Docker Compose, nginx, GitHub Actions | |
 
 ## Como executar
@@ -31,62 +31,84 @@ Os comandos estão em Bash. No Windows, use o Git Bash.
 
 ### Tudo com Docker
 
+Só precisa de Docker, sem instalar Rust nem Node.js:
+
 ```bash
 cp .env.example .env
 docker compose --profile full up -d --build
 ```
 
-Sobe banco, sandbox de pagamento, API e loja. Loja em http://localhost:8088. As migrações e o catálogo são aplicados quando a API inicia.
+Sobe banco, sandbox de pagamento, API em Rust e loja. Abra http://localhost:8088. A primeira compilação do Rust leva alguns minutos.
 
-Para usar a API em Rust no lugar da de Node, sem mudar mais nada:
+Para usar a API em Node.js no lugar, com os mesmos dados:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.rust.yml --profile full up -d --build
+docker compose -f docker-compose.yml -f docker-compose.node.yml --profile full up -d --build
 ```
 
-Para voltar à de Node, repita o primeiro comando. Detalhes, testes e diferenças estão no [README da versão em Rust](apps/api-rust/README.md).
+Para voltar à de Rust, repita o primeiro comando.
+
+### Banco de dados
+
+O PostgreSQL sobe junto com a loja, sem configuração. A API aplica as migrações de `database/migrations` ao iniciar, e elas também cadastram as peças, o estoque e as fotos.
+
+```bash
+docker compose up -d --wait db                       # só o banco, em localhost:5433
+docker compose exec db psql -U entrelinha            # abre um terminal SQL
+docker compose --profile full down -v                # apaga a loja e todos os dados dela
+```
+
+Usuário e banco se chamam `entrelinha`, e a senha vem de `POSTGRES_PASSWORD`. Ela só vale na criação do banco: para trocá-la depois, apague os dados com o último comando.
 
 ### Desenvolvimento
 
-Requer Node.js 22+ e Docker (para o banco).
+**API em Rust:** depois de alterar o código, recompile só a API. O README dela explica [a organização e os testes](apps/api-rust/README.md).
 
 ```bash
-cp .env.example .env
-npm install
-npm run db:up
-# um terminal para cada:
-npm run dev:sandbox   # http://localhost:4010
-npm run dev:api       # http://localhost:3333
-npm run dev:web       # http://localhost:5173
+docker compose --profile full up -d --build api
 ```
 
-`npm run db:migrate` aplica as migrações sem iniciar a API.
+**Loja, com recarga automática:** requer Node.js 22+ e a loja no Docker, de onde vem a API.
+
+```bash
+npm install
+API_URL=http://localhost:8088 npm run dev:web   # http://localhost:5173
+```
+
+**API em Node.js:** veja o [README dela](apps/api/README.md).
 
 ### Conta de administrador
 
-O administrador vê todos os pedidos e registra envio e entrega. Crie uma conta pela loja e promova-a:
+O administrador vê todos os pedidos e registra envio e entrega. Crie uma conta pela loja e promova-a, trocando o e-mail:
 
 ```bash
-npm run user:admin -- email@exemplo.com
+docker compose exec db psql -U entrelinha -c "UPDATE users SET role = 'admin' WHERE email = 'email@exemplo.com'"
 ```
-
-Com a loja no Docker, o comando também funciona, porque usa o banco publicado em `localhost:5433`.
 
 ### Testes
 
 ```bash
-npm run db:up
-npm test                          # API em Node e frontend
 sh apps/api-rust/cargo.sh test    # API em Rust, sem precisar instalar Rust
+npm install
+npm test -w @entrelinha/web       # telas
 ```
 
-Os testes unitários da API em Node ficam em `apps/api/test/unit` (senha, estados do pagamento, CEP e frete, assinatura do webhook e configuração) e não precisam de banco. Os demais testes dela criam um banco temporário e o apagam no fim; os dados de desenvolvimento não são tocados.
+| Camada | O que cobre |
+|---|---|
+| Unitários, em Rust | Senha, sessão, limites por IP, estados do pagamento, assinatura do webhook, envio, CEP e frete |
+| Telas | Formulários, erros, sessão e textos de cada situação do pedido |
+| [Comparação das APIs](benchmark/README.md#como-repetir) | A mesma sequência de 221 chamadas nas duas APIs, com banco e sandbox de verdade: status, corpo, cabeçalhos e cookies precisam ser iguais |
+| [Integração da API em Node.js](apps/api/README.md#testes) | Regras de pedido e pagamento, concorrência e falhas do gateway. A comparação acima liga esses resultados à API em Rust |
+| Ponta a ponta | A loja completa no navegador, com cada uma das APIs |
+
+O CI roda todas a cada push.
 
 #### UI e UX com Playwright
 
 Os testes de ponta a ponta usam a loja completa rodando no Docker, com qualquer uma das duas APIs, e criam contas e pedidos nela:
 
 ```bash
+npm install
 npx playwright install chromium webkit
 LOGINS_PER_MINUTE=1000 WRITES_PER_MINUTE=10000 docker compose --profile full up -d --build --wait
 npm run test:e2e
@@ -112,15 +134,17 @@ npm run test:e2e
 npx playwright show-report
 ```
 
-O CI roda a mesma suíte a cada push, uma vez com cada API. A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
+A resposta da busca de CEP é simulada nesses testes, para que não dependam de um serviço externo.
 
 ## Variáveis de ambiente
 
 | Variável | Uso |
 |---|---|
 | `POSTGRES_PASSWORD` | Senha do banco no Docker Compose |
-| `DATABASE_URL` | Conexão usada pela API fora do Docker |
-| `PORT`, `LOG_LEVEL` | Porta e nível de log da API |
+| `DATABASE_URL` | Conexão usada pela API em Node.js fora do Docker. No Docker, é montada a partir da senha |
+| `DB_POOL` | Conexões com o banco (padrão 10) |
+| `PORT` | Porta da API fora do Docker |
+| `LOG_LEVEL` | Nível de log da API |
 | `ORDER_TTL_MINUTES` | Tempo de reserva do estoque |
 | `GATEWAY_BASE_URL`, `GATEWAY_TOKEN` | Endereço e token do gateway. O token só é lido pelo backend |
 | `GATEWAY_TIMEOUT_MS` | Tempo limite das chamadas ao gateway |
@@ -138,7 +162,7 @@ O CI roda a mesma suíte a cada push, uma vez com cada API. A resposta da busca 
 
 Integração escrita para o **Juntos Se Faz (staging)**, seguindo a [documentação pública](https://www.juntosefaz.com.br/gateway/docs).
 
-**Testado no staging oficial em 29/12/2026**, com token próprio, pela API e pelo navegador (desktop, Android e iPhone emulados): criação do Pix, aprovação, recusa com nova tentativa e cancelamento. Com a versão em Rust, o mesmo fluxo foi testado pela API.
+**Testado no staging oficial, com token próprio, em 29 e 30/12/2026**, nas duas APIs: criação do pagamento, aprovação, recusa com nova tentativa e cancelamento. No navegador, com a API em Rust publicada, em desktop, Android e iPhone emulados: compra, recusa, nova tentativa com cada meio de pagamento e Pix aprovado.
 
 > **Aviso: sem token, a loja usa uma simulação local, não oficial** (`apps/sandbox`). É o padrão do `.env.example`, porque o token é pessoal e não pode ir para o repositório. Assim, qualquer pessoa executa o projeto sem criar conta no gateway, e o CI testa também as falhas que o staging não permite provocar.
 >
@@ -148,14 +172,15 @@ A API registra em cada pagamento qual dos dois foi usado (`juntosefaz` ou `sandb
 
 ### Sandbox local
 
-É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa o mesmo adaptador (`juntosefaz-gateway.ts`) usado com o staging oficial.
+É um serviço HTTP separado, que reproduz a parte de `/payments` descrita na documentação: autenticação por token, formato das respostas, erros 400, 401, 413 e 422 e ausência de estado. A API usa com ele o mesmo código que usa com o staging oficial (`gateway.rs`).
 
 Ele também provoca falhas, por uma rota que não existe no gateway oficial:
 
 ```bash
-curl -X PUT http://localhost:4010/_sandbox/scenario \
-  -H 'Content-Type: application/json' -d '{"scenario": "unavailable"}'
+docker compose exec sandbox node -e "fetch('http://localhost:4010/_sandbox/scenario', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenario: 'unavailable' }) })"
 ```
+
+Fora do Docker, com `npm run dev:sandbox`, a mesma rota responde em `localhost:4010`. Para voltar ao normal, envie `normal`.
 
 | Cenário | Efeito no gateway | Resposta da API da loja |
 |---|---|---|
@@ -206,7 +231,7 @@ Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id
 - **O banco da aplicação é a fonte da verdade.** Consultar o gateway poderia "desfazer" um pagamento aprovado.
 - **Só o Pix tem comportamento próprio.** O campo `method` aceita qualquer texto: em 30/12/2026, `credit_card`, `debit_card`, `boleto` e até um nome inventado responderam 201, sem dados de cartão, parcelas ou linha digitável. Por isso cartão e boleto aparecem na loja como **simulados**: a API registra só o nome do meio, a decisão vem do simulador e nenhum dado de cartão é pedido, aceito ou guardado.
 - **A documentação não define avisos de pagamento.** Existe um recurso `/webhooks`, com as mesmas respostas simuladas dos demais, mas sem endereço de entrega, eventos ou assinatura. O formato usado aqui é uma proposta própria, enviada só pelo sandbox local (veja abaixo). A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
-- **As transições são validadas aqui**, em `payment-state.ts`.
+- **As transições são validadas aqui**, em `payments.rs`.
 
 ### Webhooks
 
@@ -214,11 +239,10 @@ Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id
 
 Cada evento é gravado uma única vez. Eventos repetidos, atrasados ou que contrariem a máquina de estados respondem 200 e não mudam nada. Id e valor precisam coincidir com o pagamento registrado.
 
-Para enviar um aviso pelo sandbox, em desenvolvimento:
+Para o sandbox enviar um aviso assinado à API:
 
 ```bash
-curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: application/json' \
-  -d '{"id": "<id no gateway>", "reference": "<id do pagamento>", "amount": 102.80, "status": "approved"}'
+docker compose exec sandbox node -e "fetch('http://localhost:4010/_sandbox/webhooks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '<id no gateway>', reference: '<id do pagamento>', amount: 102.80, status: 'approved' }) })"
 ```
 
 ### Conta e endereços
@@ -237,7 +261,7 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 - **Endereço:** ao completar o CEP, a API consulta o [ViaCEP](https://viacep.com.br) e, se ele falhar, a [BrasilAPI](https://brasilapi.com.br). As duas são gratuitas e não pedem cadastro. A resposta fica em cache, e uma UF que não corresponda ao CEP é recusada. Se nenhuma responder, a pessoa preenche o endereço à mão.
 - **Frete:** cotado no [Melhor Envio](https://docs.melhorenvio.com.br) (PAC e SEDEX, ambiente de testes), pelas medidas e pelo peso das peças embaladas. Só CEP, medidas, peso e valor das peças são enviados, nunca dados de quem compra. **Testado no serviço real em 29/12/2026.**
 - **O CEP vale para a loja toda.** Informado na página da peça ou na janela da sacola, ele segue até o pagamento, junto com o tipo de entrega. Fica guardado só no navegador.
-- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`modules/shipping/rates.ts` em Node, `shipping.rs` em Rust), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
+- **Sem token, ou se a transportadora falhar,** a API usa uma tabela própria por região e peso (`shipping.rs`), e a loja avisa "Valores estimados". Depois de uma falha, espera 30 segundos antes de tentar a transportadora de novo.
 - **Configuração:** crie uma conta gratuita no [ambiente de testes](https://sandbox.melhorenvio.com.br), gere um token só com a permissão `shipping-calculate` e preencha `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTACT` no `.env`.
 - **O frete não muda em silêncio.** A cotação vale por 10 minutos. Se o valor não for mais o que a pessoa viu, o pedido responde 409 (`shipping_changed`) e a loja mostra o novo.
 - **O valor cobrado é sempre recalculado ao criar o pedido.** O cliente envia só o tipo de entrega.
@@ -245,8 +269,8 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 ## Decisões de arquitetura
 
 ```
-apps/api           API em Node.js
-apps/api-rust      a mesma API em Rust
+apps/api-rust      API em Rust
+apps/api           a mesma API em Node.js
 apps/sandbox       simulação local do gateway
 apps/web           loja
 contract/          OpenAPI, servido pelas duas APIs
@@ -256,7 +280,9 @@ benchmark/         comparação de desempenho e de respostas
 ```
 
 - **Sandbox como serviço, e não como classe dentro da API**: rede, autenticação, timeout e respostas inválidas são exercitados de verdade.
-- **Gateway atrás de uma interface** (`PaymentGateway`): trocar de provedor não afeta as regras do pedido.
+- **Gateway isolado em um módulo** (`gateway.rs`), que confere valor, referência e estado de cada resposta. Trocar de provedor não afeta as regras do pedido.
+- **Rust sem ORM e sem camadas extras**: cada módulo reúne as regras e o SQL de um assunto, e `routes.rs` só lê a requisição e confere a sessão.
+- **Duas APIs, um contrato**: o OpenAPI, as migrações e a loja são os mesmos, e o CI falha se as respostas divergirem.
 - **Idempotência**: `POST /orders` exige `Idempotency-Key`. Repetir o envio devolve o mesmo pedido; a mesma chave com outros dados responde 409.
 - **Uma cobrança ativa por pedido**, garantida por índice único parcial, mesmo com cliques simultâneos.
 - **Estoque reservado com lock de linha** e `CHECK (stock >= 0)` como última barreira.
@@ -275,14 +301,14 @@ benchmark/         comparação de desempenho e de respostas
 
 ### Velocidade
 
-Mesma máquina, celular simulado (Pixel 7, rede de 1,6 Mbps com 150 ms de latência, CPU 4 vezes mais lenta), sem nada em cache, mediana de 5 visitas em 30/12/2026:
+Mesma máquina, celular simulado (Pixel 7, rede de 1,6 Mbps com 150 ms de latência, CPU 4 vezes mais lenta), sem nada em cache, mediana de 5 visitas. O "antes" é de 30/12/2026, e o "depois", de 31/12/2026, com a API em Rust:
 
 | Página | Foto principal visível (LCP) | Total baixado |
 |---|--:|--:|
 | Vitrine, antes | 3,5 s | 784 KB |
-| Vitrine, depois | 1,1 s | 267 KB |
+| Vitrine, depois | 1,2 s | 268 KB |
 | Peça (Camisa Margem), antes | 8,5 s | 1.503 KB |
-| Peça (Camisa Margem), depois | 1,3 s | 386 KB |
+| Peça (Camisa Margem), depois | 1,4 s | 387 KB |
 
 ### Limitações conhecidas
 
@@ -294,7 +320,7 @@ Mesma máquina, celular simulado (Pixel 7, rede de 1,6 Mbps com 150 ms de latên
 
 ## API
 
-Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333, em desenvolvimento), com link no rodapé da loja. A especificação OpenAPI 3.1 está em `GET /api/v1/openapi.json`.
+Documentação navegável em http://localhost:8088/api/v1/docs com link no rodapé da loja. A especificação OpenAPI 3.1 está em `GET /api/v1/openapi.json`.
 
 | Método | Rota | Descrição |
 |---|---|---|
@@ -322,11 +348,11 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 
 ```bash
 # Cria a conta e guarda a sessão em cookies.txt
-curl -c cookies.txt -X POST http://localhost:3333/api/v1/auth/register \
+curl -c cookies.txt -X POST http://localhost:8088/api/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"name": "Clarice Teste", "email": "clarice@example.com", "password": "Uma senha l0nga!"}'
 
-curl -b cookies.txt -X POST http://localhost:3333/api/v1/orders \
+curl -b cookies.txt -X POST http://localhost:8088/api/v1/orders \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: 3f0c8a52-6a0e-4c0e-9d57-0d3a4c1b7e11' \
   -d '{
@@ -377,8 +403,8 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 
 - **Ferramenta:** Claude Code (Anthropic).
 - **Onde foi usada:** leitura do enunciado e da documentação do gateway, arquitetura, código das duas APIs e do frontend, design, escolha e recorte das fotos, testes e esta documentação. A versão inicial foi gerada com a ferramenta, a partir da direção de produto definida por mim (loja de vestuário e acessórios).
-- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, comparação automática das respostas das duas APIs, testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
+- **Validação feita com a ferramenta:** testes automatizados contra PostgreSQL real e contra o sandbox por HTTP, medição de desempenho e comparação automática das respostas das duas APIs, testes de ponta a ponta no navegador, em desktop, Android e iPhone emulados, compras no staging oficial e uma instalação do zero, a partir do repositório, seguindo este README.
 - **Minha revisão:**
-  - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio, e uma segunda versão da API em Rust, para comparar o desempenho.
+  - **O que decidi:** o tema da loja, os serviços de CEP e frete e as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio. Comecei a API em Node.js, pedi uma segunda versão em Rust para comparar o desempenho e, com os resultados, escolhi apresentar a de Rust.
   - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
-  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta, carregamento mais rápido, com imagens comprimidas, cartão e boleto simulados e uma página para alterar os dados da conta.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta, carregamento mais rápido, com imagens comprimidas, cartão e boleto simulados, uma página para alterar os dados da conta e que o botão de sair levasse sempre ao login.

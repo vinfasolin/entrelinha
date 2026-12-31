@@ -115,7 +115,7 @@ impl Errors {
         zip
     }
 
-    fn digits(&mut self, value: &Value, path: &str, lengths: &[usize], message: &str) -> String {
+    pub fn digits(&mut self, value: &Value, path: &str, lengths: &[usize], message: &str) -> String {
         let digits: String = value.as_str().unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
         if !lengths.contains(&digits.len()) {
             self.add(path, message);

@@ -284,6 +284,41 @@ async fn me(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Va
     Ok(Json(json!({ "data": auth::user(&state.db, &headers).await? })))
 }
 
+async fn update_profile(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Json<Value>> {
+    let body = json_body(body)?;
+    let user = auth::require_user(&state.db, &headers).await?;
+    Ok(Json(json!({ "data": auth::update_profile(&state.db, user.id, &body).await? })))
+}
+
+async fn change_email(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Json<Value>> {
+    state.logins.check(client_ip(&headers, peer.ip(), state.config.trust_proxy_hops))?;
+    let body = json_body(body)?;
+    let user = auth::require_user(&state.db, &headers).await?;
+    Ok(Json(json!({ "data": auth::change_email(&state.db, user.id, &body).await? })))
+}
+
+async fn change_password(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<StatusCode> {
+    state.logins.check(client_ip(&headers, peer.ip(), state.config.trust_proxy_hops))?;
+    let body = json_body(body)?;
+    let user = auth::require_user(&state.db, &headers).await?;
+    auth::change_password(&state.db, &headers, user.id, &body).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn list_addresses(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>> {
     let user = auth::require_user(&state.db, &headers).await?;
     Ok(Json(json!({ "data": addresses::list(&state.db, user.id).await? })))
@@ -464,7 +499,9 @@ async fn main() {
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
-        .route("/auth/me", get(me))
+        .route("/auth/me", get(me).put(update_profile))
+        .route("/auth/email", put(change_email))
+        .route("/auth/password", put(change_password))
         .route("/addresses", get(list_addresses).post(add_address))
         .route("/addresses/{id}", put(update_address).delete(remove_address))
         .route("/addresses/{id}/default", post(default_address))

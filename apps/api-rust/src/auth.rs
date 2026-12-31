@@ -107,22 +107,102 @@ fn missing_rules(password: &str) -> Vec<&'static str> {
     RULES.iter().filter(|(_, rule)| !rule.is_match(password)).map(|(label, _)| *label).collect()
 }
 
+fn new_password(errors: &mut Errors, value: &Value, path: &str) -> String {
+    let Some(password) = value.as_str() else {
+        errors.add(path, "Informe uma senha.");
+        return String::new();
+    };
+    if password.chars().count() > 128 {
+        errors.add(path, "Use até 128 caracteres.");
+    }
+    let missing = missing_rules(password);
+    if !missing.is_empty() {
+        errors.add(path, format!("Falta na senha: {}.", missing.join(", ")));
+    }
+    password.to_owned()
+}
+
+fn current_password(errors: &mut Errors, body: &Value) -> String {
+    let password = body["currentPassword"].as_str().unwrap_or_default();
+    if password.is_empty() {
+        errors.add("currentPassword", "Informe sua senha atual.");
+    } else if password.chars().count() > 128 {
+        errors.add("currentPassword", "Use até 128 caracteres.");
+    }
+    password.to_owned()
+}
+
+/// Trocar o que dá acesso à conta exige a senha atual, mesmo com a sessão aberta.
+async fn confirm_password(db: &PgPool, id: Uuid, password: String) -> Result<()> {
+    let stored: String =
+        sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1").bind(id).fetch_one(db).await?;
+    if blocking(move || verify_password(&password, &stored)).await? {
+        Ok(())
+    } else {
+        Err(AppError::field("currentPassword", "Senha atual incorreta."))
+    }
+}
+
+pub async fn update_profile(db: &PgPool, id: Uuid, body: &Value) -> Result<User> {
+    let mut errors = Errors::default();
+    let name = errors.name(&body["name"], "name");
+    let phone = match body.get("phone") {
+        Some(Value::Null) => None,
+        phone => Some(errors.digits(phone.unwrap_or_default(), "phone", &[10, 11], "Informe o telefone com DDD.")),
+    };
+    errors.finish()?;
+    Ok(sqlx::query_as("UPDATE users SET name = $2, phone = $3 WHERE id = $1 RETURNING id, name, email, role, phone")
+        .bind(id)
+        .bind(name)
+        .bind(phone)
+        .fetch_one(db)
+        .await?)
+}
+
+pub async fn change_email(db: &PgPool, id: Uuid, body: &Value) -> Result<User> {
+    let mut errors = Errors::default();
+    let email = errors.email(&body["email"], "email");
+    let password = current_password(&mut errors, body);
+    errors.finish()?;
+    confirm_password(db, id, password).await?;
+    let changed = sqlx::query_as("UPDATE users SET email = $2 WHERE id = $1 RETURNING id, name, email, role, phone")
+        .bind(id)
+        .bind(email)
+        .fetch_one(db)
+        .await;
+    // Quem decide é o índice único: consultar antes deixaria passar duas trocas simultâneas.
+    changed.map_err(|error| match error.as_database_error() {
+        Some(e) if e.is_unique_violation() => {
+            AppError::conflict("email_taken", "Já existe uma conta com este e-mail.")
+        }
+        _ => error.into(),
+    })
+}
+
+/// Encerra as outras sessões: quem troca a senha pode estar expulsando alguém.
+pub async fn change_password(db: &PgPool, headers: &HeaderMap, id: Uuid, body: &Value) -> Result<()> {
+    let mut errors = Errors::default();
+    let password = current_password(&mut errors, body);
+    let new = new_password(&mut errors, &body["newPassword"], "newPassword");
+    errors.finish()?;
+    confirm_password(db, id, password).await?;
+    let hash = blocking(move || hash_password(&new)).await?;
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1").bind(id).bind(hash).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
+        .bind(id)
+        .bind(token_hash(session_token(headers).unwrap_or_default()))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn register(db: &PgPool, body: &Value) -> Result<User> {
     let mut errors = Errors::default();
     let name = errors.name(&body["name"], "name");
     let email = errors.email(&body["email"], "email");
-    let password = body["password"].as_str().unwrap_or_default().to_owned();
-    if body["password"].is_string() {
-        if password.chars().count() > 128 {
-            errors.add("password", "Use até 128 caracteres.");
-        }
-        let missing = missing_rules(&password);
-        if !missing.is_empty() {
-            errors.add("password", format!("Falta na senha: {}.", missing.join(", ")));
-        }
-    } else {
-        errors.add("password", "Informe uma senha.");
-    }
+    let password = new_password(&mut errors, &body["password"], "password");
     errors.finish()?;
 
     let hash = blocking(move || hash_password(&password)).await?;

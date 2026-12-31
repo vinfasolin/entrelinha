@@ -8,7 +8,7 @@ export interface OrderDescription {
   canPay: boolean;
 }
 
-export function describeOrder({ status, payment, fulfillment }: Order): OrderDescription {
+export function describeOrder({ status, payment, fulfillment, expiresAt }: Order): OrderDescription {
   if (fulfillment?.status === 'delivered')
     return { tone: 'success', title: 'Pedido entregue', text: 'Boa leitura, e bom uso.', canPay: false };
   if (fulfillment?.status === 'shipped')
@@ -30,7 +30,7 @@ export function describeOrder({ status, payment, fulfillment }: Order): OrderDes
     case 'creating':
       return { tone: 'waiting', title: 'Gerando o pagamento', text: 'Isso leva poucos segundos.', canPay: false };
     case 'declined':
-      return { tone: 'error', title: 'Pagamento recusado', text: 'Nada foi cobrado. Suas peças continuam reservadas: escolha como pagar e tente de novo.', canPay: true };
+      return { tone: 'error', title: 'Pagamento recusado', text: `Nada foi cobrado. O pedido continua aberto até ${new Date(expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}: escolha como pagar e tente de novo.`, canPay: true };
     case 'failed':
       return { tone: 'error', title: 'Não conseguimos gerar o pagamento', text: 'O serviço de pagamento falhou. Suas peças continuam reservadas.', canPay: true };
     default:

@@ -72,12 +72,18 @@ const call = <T,>(path: string, init?: RequestInit) => request<{ data: T }>(path
 const post = <T,>(path: string, body: object = {}, headers = {}) =>
   call<T>(path, { method: 'POST', body: JSON.stringify(body), headers });
 
+const put = <T,>(path: string, body: object) => call<T>(path, { method: 'PUT', body: JSON.stringify(body) });
+
 const FULFILLMENT = new Set<string>(['preparing', 'shipped', 'delivered'] satisfies Fulfillment[]);
 
 export const api = {
   me: () => call<User | null>('/auth/me'),
   register: (input: { name: string; email: string; password: string }) => post<User>('/auth/register', input),
   login: ({ email, password }: { email: string; password: string }) => post<User>('/auth/login', { email, password }),
+  updateProfile: (input: { name: string; phone: string | null }) => put<User>('/auth/me', input),
+  changeEmail: (input: { email: string; currentPassword: string }) => put<User>('/auth/email', input),
+  changePassword: (input: { currentPassword: string; newPassword: string }) =>
+    request<void>('/auth/password', { method: 'PUT', body: JSON.stringify(input) }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   addresses: () => call<SavedAddress[]>('/addresses'),
   saveAddress: (input: AddressInput, id?: string) =>

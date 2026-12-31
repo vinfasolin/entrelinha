@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Field } from './Field';
 import { PASSWORD_RULES } from './password-rules';
 
-interface Props { name: string; value: string; onChange: (value: string) => void; error?: string; /** Mostra os requisitos de uma senha nova. */ creating: boolean }
+interface Props { name: string; label?: string; value: string; onChange: (value: string) => void; error?: string; /** Mostra os requisitos de uma senha nova. */ creating: boolean }
 
-export function PasswordField({ name, value, onChange, error, creating }: Props) {
+export function PasswordField({ name, label = 'Senha', value, onChange, error, creating }: Props) {
   const [visible, setVisible] = useState(false);
   return (
     <>
       <Field
-        name={name} label="Senha" type={visible ? 'text' : 'password'} error={error}
+        name={name} label={label} type={visible ? 'text' : 'password'} error={error}
         autoComplete={creating ? 'new-password' : 'current-password'}
         value={value} onChange={(e) => onChange(e.target.value)}
         describedBy={creating ? 'senha-regras' : undefined}

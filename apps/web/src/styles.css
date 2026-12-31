@@ -425,6 +425,17 @@ html:has(.bag-dialog[open]) { overflow: hidden; }
 .chips span { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.2rem; border: 1.5px solid var(--field); }
 .chips :checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
 .chips :focus-visible + span { outline: 3px solid var(--margin); outline-offset: 3px; }
+/* Meus dados */
+.profile { display: grid; gap: 1.25rem; margin-top: 1.25rem; align-items: start; }
+.profile form { border: 1px solid var(--rule); padding: 1.25rem; display: grid; gap: 1.1rem; min-width: 0; }
+.profile h2 { font-size: 1.4rem; }
+.profile .button { justify-self: start; }
+.profile .notice { padding-block: 1rem; }
+.saved-notice { color: var(--ok); }
+.saved-notice:empty { display: none; }
+@media (min-width: 64rem) { .profile { grid-template-columns: repeat(3, 1fr); } }
+.orders .pay-now { color: var(--ink); font-weight: 600; text-decoration: underline; }
+
 .addresses { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
 .addresses > li { border: 1px solid var(--rule); padding: 1.25rem; min-width: 0; }
 .addresses h2 { display: flex; flex-wrap: wrap; align-items: center; font-size: 1.4rem; margin-bottom: 0.5rem; }

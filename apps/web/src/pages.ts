@@ -3,4 +3,5 @@ export { Addresses } from './Addresses';
 export { Checkout } from './Checkout';
 export { History } from './History';
 export { OrderPage } from './OrderPage';
+export { Profile } from './Profile';
 export { SignIn } from './SignIn';

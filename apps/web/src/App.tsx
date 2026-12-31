@@ -12,6 +12,7 @@ const Addresses = lazy(() => pages().then((m) => ({ default: m.Addresses })));
 const Checkout = lazy(() => pages().then((m) => ({ default: m.Checkout })));
 const History = lazy(() => pages().then((m) => ({ default: m.History })));
 const OrderPage = lazy(() => pages().then((m) => ({ default: m.OrderPage })));
+const Profile = lazy(() => pages().then((m) => ({ default: m.Profile })));
 const SignIn = lazy(() => pages().then((m) => ({ default: m.SignIn })));
 
 function Shop() {
@@ -40,6 +41,7 @@ function Shop() {
           <Route path="pedido/:id" element={<OrderPage />} />
           <Route path="entrar" element={<SignIn />} />
           <Route path="pedidos" element={<History key="meus" />} />
+          <Route path="conta" element={<Profile />} />
           <Route path="enderecos" element={<Addresses />} />
           <Route path="admin" element={<History key="admin" admin />} />
           <Route path="*" element={<div className="wrap page notice"><h1>Página não encontrada</h1><p><Link className="button" to="/">Voltar à loja</Link></p></div>} />

@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout com Pix em ambiente de testes, acompanhamento do pagamento à entrega, contas com histórico e endereços salvos e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout em ambiente de testes com Pix e, simulados, cartão e boleto, acompanhamento do pagamento à entrega, contas com histórico e endereços salvos e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
@@ -84,7 +84,7 @@ npm run test:e2e
 
 | Arquivo | O que verifica |
 |---|---|
-| `e2e/shop.spec.ts` | **Fluxos**: compra, recusa, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
+| `e2e/shop.spec.ts` | **Fluxos**: compra com cada meio de pagamento, recusa, troca de meio, cancelamento, frete, gateway fora do ar, webhook, contas, envio, administração e compra só com o teclado |
 | `e2e/bag.spec.ts` | **Sacola em janela**: abrir, fechar, mudar a quantidade, remover e levar o CEP e o frete da peça até o pagamento |
 | `e2e/account.spec.ts` | **Conta**: cadastro e login com erros, senha fraca, e-mail repetido, sessão vencida, sair, entrar no meio da compra e link malicioso |
 | `e2e/addresses.spec.ts` | **Conta na compra e endereços**: cadastro no checkout, e-mail que já tem conta, entrar de novo com a senha da compra, primeiro endereço como padrão, outro endereço com nome próprio, trocar o padrão, editar e excluir |
@@ -121,7 +121,7 @@ O CI roda a mesma suíte a cada push, uma vez com cada API. A resposta da busca 
 | `LOGINS_PER_MINUTE`, `WRITES_PER_MINUTE` | Limites por IP |
 | `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTACT` | Token de cotação e e-mail de contato exigido pelo Melhor Envio. Sem token, o frete é estimado |
 | `MELHOR_ENVIO_BASE_URL`, `SHIPPING_ORIGIN_ZIP` | Endereço do Melhor Envio e CEP de origem |
-| `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o Pix manualmente |
+| `ENABLE_PAYMENT_SIMULATION` | Habilita aprovar/recusar o pagamento manualmente |
 
 ## Pagamento
 
@@ -193,7 +193,7 @@ pedido pago → envio: preparing → shipped → delivered     registrado pelo a
 Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id` responde `pending` para qualquer id e não há validação de transições. Consequências no projeto:
 
 - **O banco da aplicação é a fonte da verdade.** Consultar o gateway poderia "desfazer" um pagamento aprovado.
-- **Só o Pix tem comportamento próprio.** O campo `method` aceita qualquer texto: em 30/12/2026, `credit_card`, `debit_card`, `boleto` e até um nome inventado responderam 201, sem dados de cartão, parcelas ou linha digitável. Oferecer esses meios seria só trocar o rótulo, por isso a loja aceita apenas Pix.
+- **Só o Pix tem comportamento próprio.** O campo `method` aceita qualquer texto: em 30/12/2026, `credit_card`, `debit_card`, `boleto` e até um nome inventado responderam 201, sem dados de cartão, parcelas ou linha digitável. Por isso cartão e boleto aparecem na loja como **simulados**: a API registra só o nome do meio, a decisão vem do simulador e nenhum dado de cartão é pedido, aceito ou guardado.
 - **A documentação não define avisos de pagamento.** Existe um recurso `/webhooks`, com as mesmas respostas simuladas dos demais, mas sem endereço de entrega, eventos ou assinatura. O formato usado aqui é uma proposta própria, enviada só pelo sandbox local (veja abaixo). A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
 - **As transições são validadas aqui**, em `payment-state.ts`.
 
@@ -291,7 +291,7 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 | GET | `/api/v1/shipping/quote?zip=&items=1:2` | Calcula o frete dos itens (`variante:quantidade`) |
 | POST | `/api/v1/orders` | Cria o pedido (exige conta) |
 | GET | `/api/v1/orders/:id` | Consulta pedido e pagamento |
-| POST | `/api/v1/orders/:id/payments` | Gera o Pix |
+| POST | `/api/v1/orders/:id/payments` | Inicia o pagamento: `{"method":"pix"}` (padrão), `credit_card`, `debit_card` ou `boleto` |
 | POST | `/api/v1/orders/:id/cancel` | Cancela o pedido |
 | GET | `/api/v1/orders/:id/payments` | Transações do pedido, com a trilha de estados |
 | GET | `/api/v1/orders?status=&fulfillment=&page=&pageSize=` | Histórico da conta |
@@ -366,4 +366,4 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 - **Minha revisão:**
   - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio, e uma segunda versão da API em Rust, para comparar o desempenho.
   - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
-  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta e carregamento mais rápido, com imagens comprimidas.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta, carregamento mais rápido, com imagens comprimidas, e cartão e boleto simulados.

@@ -4,6 +4,16 @@ Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. P
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
+## Projeto publicado
+
+| | Node.js (principal) | Rust |
+|---|---|---|
+| Loja | https://loja-node.guichatbot.com.br | https://loja-rust.guichatbot.com.br |
+| API | https://loja-node.guichatbot.com.br/api/v1/products | https://loja-rust.guichatbot.com.br/api/v1/products |
+| Documentação da API | https://loja-node.guichatbot.com.br/api/v1/docs/ | https://loja-rust.guichatbot.com.br/api/v1/docs/ |
+
+É um ambiente de testes: nada é cobrado, e botões na tela do pedido aprovam ou recusam o pagamento. Use dados fictícios.
+
 ## Tecnologias
 
 | Camada | Escolha | Motivo |

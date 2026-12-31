@@ -11,7 +11,9 @@ import { Failure, Loading, useLoad, useTitle } from './ui';
 
 export function OrderPage() {
   const { id = '' } = useParams();
-  return <OrderDetail key={id} id={id} />;
+  const { user } = useAccount();
+  // Ao sair da conta, começa do zero: o pedido não pode continuar na tela nem na memória.
+  return <OrderDetail key={`${id} ${user === null}`} id={id} />;
 }
 
 function OrderDetail({ id }: { id: string }) {
@@ -27,7 +29,11 @@ function OrderDetail({ id }: { id: string }) {
   const [copied, setCopied] = useState('');
 
   const refresh = useCallback(
-    () => api.order(id).then((o) => { setOrder(o); setError(undefined); }, setError),
+    () => api.order(id).then((o) => { setOrder(o); setError(undefined); }, (e: ApiError) => {
+      // A sessão terminou em outra aba ou venceu.
+      if (e.status === 404) setOrder(undefined);
+      setError(e);
+    }),
     [id],
   );
   useEffect(() => void refresh(), [refresh]);

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addFirstPiece, buy, checkScreen, newPerson, openAccount, signOut, signUp, sql } from './helpers';
+import { addFirstPiece, buy, checkScreen, newPerson, openAccount, restock, signOut, signUp, sql } from './helpers';
+
+test.beforeEach(restock);
 
 const alert = (page: Page) => page.getByRole('alert');
 
@@ -185,4 +187,12 @@ test('sair na página de um pedido também tira o pedido da tela', async ({ page
   await expect(page).toHaveURL('/entrar');
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible();
+});
+
+test('sair em uma aba tira o pedido da outra', async ({ page }) => {
+  await buy(page);
+  await expect(page.getByLabel('Pix copia e cola')).toBeVisible();
+  await page.request.post('/api/v1/auth/logout');
+  await expect(page.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel('Pix copia e cola')).toBeHidden();
 });

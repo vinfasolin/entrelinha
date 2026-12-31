@@ -55,5 +55,5 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   plugins: [react(), earlyLoading()],
   // Mesma origem em dev e em produção (nginx): dispensa CORS.
-  server: { port: 5173, proxy: { '/api': 'http://localhost:3333' } },
+  server: { port: 5173, proxy: { '/api': process.env.API_URL ?? 'http://localhost:3333' } },
 });

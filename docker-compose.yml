@@ -17,7 +17,7 @@ services:
 
   api:
     profiles: ["full"]
-    build: { context: ., dockerfile: apps/api/Dockerfile }
+    build: { context: ., dockerfile: apps/api-rust/Dockerfile }
     environment:
       DATABASE_URL: postgres://entrelinha:${POSTGRES_PASSWORD:-entrelinha_dev}@db:5432/entrelinha
       PORT: 3333

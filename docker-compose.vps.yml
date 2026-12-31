@@ -1,6 +1,6 @@
 # Publicação atrás de um proxy reverso com HTTPS. Cada versão é um projeto, com banco próprio:
-#   docker compose -p entrelinha-node --env-file .env.node -f docker-compose.yml -f docker-compose.vps.yml --profile full up -d --build
-#   docker compose -p entrelinha-rust --env-file .env.rust -f docker-compose.yml -f docker-compose.rust.yml -f docker-compose.vps.yml --profile full up -d --build
+#   docker compose -p entrelinha-rust --env-file .env.rust -f docker-compose.yml -f docker-compose.vps.yml --profile full up -d --build
+#   docker compose -p entrelinha-node --env-file .env.node -f docker-compose.yml -f docker-compose.node.yml -f docker-compose.vps.yml --profile full up -d --build
 x-logs: &logs
   driver: json-file
   options: { max-size: 10m, max-file: "3" }

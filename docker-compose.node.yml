@@ -1,0 +1,5 @@
+# Troca a API em Rust pela em Node.js, mantendo banco, sandbox e loja:
+#   docker compose -f docker-compose.yml -f docker-compose.node.yml --profile full up -d --build
+services:
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }

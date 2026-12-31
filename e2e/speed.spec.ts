@@ -50,6 +50,30 @@ test('a foto da peça vem no HTML e continua lá quando a página assume', async
   expect(Math.abs(after!.y - before!.y)).toBeLessThan(2);
 });
 
+test('trocar de página enquanto as outras telas são adiantadas não volta para a anterior', async ({ page }) => {
+  // Segura o arquivo das outras telas, para a troca acontecer no meio do carregamento.
+  await page.route('**/assets/pages-*.js', async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue().catch(() => {});
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.goto('/produto/camisa-margem');
+    await page.waitForRequest('**/assets/pages-*.js');
+    await page.goto('/sacola');
+    await page.waitForTimeout(500);
+    expect(new URL(page.url()).pathname).toBe('/sacola');
+  }
+});
+
+test('se o arquivo adiantado falhar, a página aberta não recarrega', async ({ page }) => {
+  await page.route('**/assets/pages-*.js', (route) => route.abort());
+  let loads = 0;
+  page.on('load', () => { loads += 1; });
+  await page.goto('/');
+  await page.waitForTimeout(2500);
+  expect(loads).toBe(1);
+});
+
 test('endereço de peça que não existe abre a loja com o aviso', async ({ page }) => {
   await page.goto('/produto/nao-existe');
   await expect(page.getByRole('heading', { name: 'Peça não encontrada' })).toBeVisible();

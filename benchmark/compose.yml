@@ -24,7 +24,7 @@ x-api: &api
 services:
   db:
     image: postgres:17-alpine
-    cpuset: "4-6"
+    cpuset: ${DB_CPUS:-4-6}
     environment: { POSTGRES_USER: bench, POSTGRES_PASSWORD: bench, POSTGRES_DB: bench }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bench"]
@@ -33,7 +33,7 @@ services:
 
   sandbox:
     build: { context: .., dockerfile: apps/sandbox/Dockerfile }
-    cpuset: "7"
+    cpuset: "${SANDBOX_CPUS:-7}"
     environment: { SANDBOX_TOKEN: bench, SLOW_MS: 200 }
     volumes: ["./sandbox-server.mjs:/app/apps/sandbox/src/bench.mjs:ro"]
     command: ["node", "apps/sandbox/src/bench.mjs"]

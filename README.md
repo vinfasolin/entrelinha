@@ -357,7 +357,7 @@ curl -b cookies.txt -X POST http://localhost:8088/api/v1/orders \
   -H 'Idempotency-Key: 3f0c8a52-6a0e-4c0e-9d57-0d3a4c1b7e11' \
   -d '{
     "customer": {"name": "Clarice Teste", "email": "clarice@example.com", "phone": "11912345678"},
-    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "district": "Bela Vista", "city": "São Paulo", "state": "SP"},
+    "shipping": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "district": "Bela Vista", "city": "Sao Paulo", "state": "SP"},
     "delivery": "economy",
     "items": [{"variantId": 1, "quantity": 1}]
   }'
@@ -377,7 +377,7 @@ curl -b cookies.txt -X POST http://localhost:8088/api/v1/orders \
     "fulfillment": null,
     "recipient": {
       "name": "Clarice Teste",
-      "address": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "complement": "", "district": "Bela Vista", "city": "São Paulo", "state": "SP"}
+      "address": {"zip": "01310100", "street": "Av. Paulista", "number": "1000", "complement": "", "district": "Bela Vista", "city": "Sao Paulo", "state": "SP"}
     },
     "payment": null
   }

@@ -109,6 +109,14 @@ async function record(base) {
   const other = await post('outro pedido', '/orders', { key: uuid(), body: order([{ variantId: a.id, quantity: 1 }]) });
   await post('Pix do outro', `/orders/${other.id}/payments`);
   await post('cancelar', `/orders/${other.id}/cancel`);
+  const card = await post('pedido no cartão', '/orders', { key: uuid(), body: order([{ variantId: a.id, quantity: 1 }]) });
+  await post('meio inválido', `/orders/${card.id}/payments`, { body: { method: 'cheque' } });
+  for (const method of ['credit_card', 'debit_card', 'boleto']) {
+    await post(`pagar com ${method}`, `/orders/${card.id}/payments`, { body: { method } });
+    await post(`recusar ${method}`, `/orders/${card.id}/simulate`, { body: { action: 'decline' } });
+  }
+  await call('tentativas por meio', `/api/v1/orders/${card.id}/payments`, { cookie: buyer });
+  await post('desistir do cartão', `/orders/${card.id}/cancel`);
   await call('estoque devolvido', '/api/v1/products/camiseta-nota-de-rodape');
   await call('id inválido', '/api/v1/orders/abc');
   await call('pedido inexistente', `/api/v1/orders/${uuid()}`);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFirstPiece, buy, fillCheckout, openAccount, restock, sendWebhook, setGateway, signOut, signUp, sql } from './helpers';
+import { addFirstPiece, buy, checkScreen, fillCheckout, openAccount, restock, sendWebhook, setGateway, signOut, signUp, sql } from './helpers';
 
 test.beforeEach(({ page }) => {
   restock();
@@ -37,6 +37,42 @@ test('pagamento recusado permite tentar de novo', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tentativa 2' })).toBeVisible();
   await page.getByRole('button', { name: 'Aprovar' }).click();
   await expect(page.getByRole('heading', { name: 'Pagamento aprovado' })).toBeVisible();
+});
+
+for (const [name, button] of [['Cartão de crédito', 'cartão de crédito'], ['Cartão de débito', 'cartão de débito'], ['Boleto', 'boleto']] as const) {
+  test(`compra com ${button}, simulado e sem pedir dados`, async ({ page }) => {
+    await addFirstPiece(page);
+    await page.goto('/sacola');
+    await fillCheckout(page);
+    const fields = await page.locator('form input:not([type=radio])').count();
+    await page.getByRole('group', { name: 'Pagamento' }).getByRole('radio', { name }).check();
+    // Nenhum campo novo: dados de cartão nunca são pedidos.
+    await expect(page.locator('form input:not([type=radio])')).toHaveCount(fields);
+    await page.getByRole('button', { name: new RegExp(`^Pagar R\\$.* com ${button}$`) }).click();
+    await expect(page.getByRole('heading', { name: /^Aguardando o (cartão|boleto)$/ })).toBeVisible();
+    await expect(page.getByLabel('Pix copia e cola')).toBeHidden();
+    await expect(page.getByText('Pagamento simulado:')).toBeVisible();
+    await page.getByRole('button', { name: 'Aprovar' }).click();
+    await expect(page.getByRole('heading', { name: 'Pagamento aprovado' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Histórico do pagamento' })).toContainText(name);
+  });
+}
+
+test('cartão recusado permite trocar para o Pix', async ({ page }) => {
+  await addFirstPiece(page);
+  await page.goto('/sacola');
+  await fillCheckout(page);
+  await page.getByRole('radio', { name: 'Cartão de crédito' }).check();
+  await checkScreen(page);
+  await page.getByRole('button', { name: /^Pagar/ }).click();
+  await page.getByRole('button', { name: 'Recusar' }).click();
+  await expect(page.getByRole('heading', { name: 'Pagamento recusado' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Cartão de crédito' })).toBeChecked();
+  await checkScreen(page);
+  await page.getByRole('radio', { name: 'Pix' }).check();
+  await page.getByRole('button', { name: 'Gerar novo Pix' }).click();
+  await expect(page.getByLabel('Pix copia e cola')).not.toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'Tentativa 2' })).toBeVisible();
 });
 
 test('gateway fora do ar não perde o pedido', async ({ page }) => {

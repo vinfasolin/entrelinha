@@ -6,6 +6,7 @@ export interface Product {
   composition: string; care: string; priceCents: number; photos: Photo[]; variants: Variant[];
 }
 export type Fulfillment = 'preparing' | 'shipped' | 'delivered';
+export type PaymentMethod = 'pix' | 'credit_card' | 'debit_card' | 'boleto';
 export interface Order {
   id: string;
   status: 'awaiting_payment' | 'paid' | 'cancelled' | 'expired';
@@ -16,7 +17,7 @@ export interface Order {
   /** Nulo para quem tem apenas o link do pedido. */
   recipient: { name: string; address: OrderPayload['shipping'] } | null;
   payment: {
-    id: string; provider: string; amountCents: number; pixCode: string | null;
+    id: string; provider: string; method: PaymentMethod; amountCents: number; /** Só no Pix. */ pixCode: string | null;
     status: 'creating' | 'pending' | 'approved' | 'declined' | 'failed' | 'cancelled' | 'expired';
   } | null;
 }
@@ -27,7 +28,7 @@ export interface OrderSummary {
 }
 export interface OrderPage { data: OrderSummary[]; pagination: { page: number; pageSize: number; total: number } }
 export interface Transaction {
-  id: string; status: string; provider: string; amountCents: number; createdAt: string;
+  id: string; status: string; provider: string; method: PaymentMethod; amountCents: number; createdAt: string;
   events: { from: string | null; to: string; source: string; createdAt: string }[];
 }
 export interface Address { zip: string; street: string; district: string; city: string; state: string }
@@ -95,7 +96,7 @@ export const api = {
   quote: (zip: string, items: string) => call<ShippingOption[]>(`/shipping/quote?${new URLSearchParams({ zip, items })}`),
   order: (id: string) => call<Order>(`/orders/${encodeURIComponent(id)}`),
   createOrder: (payload: OrderPayload, key: string) => post<Order>('/orders', payload, { 'Idempotency-Key': key }),
-  pay: (id: string) => post<Order>(`/orders/${id}/payments`),
+  pay: (id: string, method: PaymentMethod) => post<Order>(`/orders/${id}/payments`, { method }),
   cancel: (id: string) => post<Order>(`/orders/${id}/cancel`),
   ship: (id: string, input: { status: 'shipped'; trackingCode: string } | { status: 'delivered' }) =>
     post<Order>(`/admin/orders/${id}/fulfillment`, input),

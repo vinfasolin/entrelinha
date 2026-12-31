@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, ApiError, money, type Order } from './api';
+import { api, ApiError, money, type Order, type PaymentMethod } from './api';
 import { useAccount } from './account';
 import { formatZip } from './format';
 import { describeOrder } from './order-status';
+import { inSentence, PaymentMethods } from './PaymentMethods';
 import { ShippingPanel } from './ShippingPanel';
 import { Transactions } from './Transactions';
 import { Failure, Loading, useLoad, useTitle } from './ui';
@@ -21,6 +22,7 @@ function OrderDetail({ id }: { id: string }) {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState<ApiError>();
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<PaymentMethod>();
   const [cancelling, setCancelling] = useState(false);
   const [copied, setCopied] = useState('');
 
@@ -76,6 +78,8 @@ function OrderDetail({ id }: { id: string }) {
   }
 
   const status = describeOrder(order);
+  // Ao tentar de novo, começa pelo meio da última vez.
+  const method = picked ?? order.payment?.method ?? 'pix';
   const pending = open && order.payment?.status === 'pending';
   return (
     <div className="wrap page order">
@@ -101,8 +105,9 @@ function OrderDetail({ id }: { id: string }) {
           </div>
         )}
         {error && <Failure message={error.message} />}
+        {status.canPay && <PaymentMethods value={method} onChange={setPicked} disabled={busy} />}
         <div className="actions">
-          {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id))}>{busy ? 'Gerando o Pix…' : 'Gerar novo Pix'}</button>}
+          {status.canPay && <button className="button" disabled={busy} onClick={() => run(() => api.pay(id, method))}>{busy ? 'Gerando o pagamento…' : method === 'pix' ? 'Gerar novo Pix' : `Pagar com ${inSentence(method)}`}</button>}
           {open && !cancelling && <button className="button secondary" disabled={busy} onClick={() => setCancelling(true)}>Cancelar pedido</button>}
           {!open && <Link className="button secondary" to="/">Voltar à loja</Link>}
         </div>
@@ -117,7 +122,7 @@ function OrderDetail({ id }: { id: string }) {
         )}
         {pending && config?.simulationEnabled && (
           <aside className="simulator" aria-label="Simulador de testes">
-            <p><strong>Simulador de testes.</strong> Este Pix não é pagável. Escolha a resposta do banco ({config.gateway === 'juntosefaz' ? 'staging Juntos Se Faz' : 'sandbox local, não oficial'}):</p>
+            <p><strong>Simulador de testes.</strong> {order.payment?.method === 'pix' ? 'Este Pix não é pagável.' : 'Nada é cobrado.'} Escolha a resposta do banco ({config.gateway === 'juntosefaz' ? 'staging Juntos Se Faz' : 'sandbox local, não oficial'}):</p>
             <div className="actions">
               <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'approve'))}>Aprovar</button>
               <button className="button secondary" disabled={busy} onClick={() => run(() => api.simulate(id, 'decline'))}>Recusar</button>
@@ -152,7 +157,7 @@ function Progress({ order }: { order: Order }) {
   if (order.status === 'cancelled' || order.status === 'expired') return null;
   // Até pagar, mostra o caminho do pagamento; depois, o da entrega.
   const paid = order.status === 'paid';
-  const steps = paid ? ['Pago', 'Enviado', 'Entregue'] : ['Reservado', 'Pix gerado', 'Pago'];
+  const steps = paid ? ['Pago', 'Enviado', 'Entregue'] : ['Reservado', 'Pagamento gerado', 'Pago'];
   const current = paid
     ? { preparing: 1, shipped: 2, delivered: 3 }[order.fulfillment?.status ?? 'preparing']
     : order.payment?.status === 'pending' ? 2 : 1;

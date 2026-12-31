@@ -107,8 +107,8 @@ export function Home() {
         <div className="wrap">
           <h2>Como funciona a compra</h2>
           <dl>
-            <div><dt>Pagamento por Pix</dt><dd>O código aparece assim que você confirma o pedido.</dd></div>
-            <div><dt>Peças reservadas</dt><dd>O estoque fica guardado para você enquanto o Pix estiver válido.</dd></div>
+            <div><dt>Pix, cartão ou boleto</dt><dd>Você escolhe ao finalizar. Cartão e boleto são simulados.</dd></div>
+            <div><dt>Peças reservadas</dt><dd>O estoque fica guardado para você enquanto o pagamento estiver no prazo.</dd></div>
             <div><dt>Conta criada na compra</dt><dd>Na primeira compra você só escolhe uma senha. Pedidos e endereços ficam guardados.</dd></div>
           </dl>
         </div>

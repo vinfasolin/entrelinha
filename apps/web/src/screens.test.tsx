@@ -23,7 +23,7 @@ const order = (status: string, payment: string | null) => ({
   id: 'p1', status, totalCents: 8990, createdAt: '2026-12-28T12:00:00.000Z', expiresAt: '2026-12-28T12:15:00.000Z',
   customerEmail: 'c•••@example.com', items: [{ productName: 'Camiseta', size: 'M', unitPriceCents: 8990, quantity: 1 }],
   delivery: { service: 'economy', priceCents: 1290, days: 4 }, fulfillment: null, recipient: null,
-  payment: payment && { id: 't1', provider: 'sandbox-local', amountCents: 8990, pixCode: 'PIX-DE-TESTE', status: payment },
+  payment: payment && { id: 't1', provider: 'sandbox-local', method: 'pix', amountCents: 8990, pixCode: 'PIX-DE-TESTE', status: payment },
 });
 const shipped = (status: string, trackingCode: string | null = null) => ({
   ...order('paid', 'approved'), fulfillment: { status, trackingCode, shippedAt: null, deliveredAt: null },

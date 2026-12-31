@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAccount } from './account';
 import { AddressFields, AddressLines, LabelField } from './AddressFields';
-import { api, ApiError, money, type SavedAddress } from './api';
+import { api, ApiError, money, type PaymentMethod, type SavedAddress } from './api';
 import { BagItems, DeliveryOptions, pick, Totals } from './Bag';
 import { total, useCart } from './cart';
 import { ADDRESS_FIELDS, CUSTOMER_FIELDS, EMPTY, FIELDS, focusFirst, fromSaved, toPayload, validate, type AddressValues, type Errors, type Values } from './checkout-form';
@@ -10,6 +10,7 @@ import { Field } from './Field';
 import { formatPhone, formatZip } from './format';
 import { PasswordField } from './Password';
 import { PASSWORD_RULES } from './password-rules';
+import { inSentence, PaymentMethods } from './PaymentMethods';
 import { Loading, useTitle } from './ui';
 import { useQuote } from './useDelivery';
 
@@ -34,6 +35,7 @@ export function Checkout() {
   const [choice, setChoice] = useState(NEW);
   const [keep, setKeep] = useState(true);
   const [label, setLabel] = useState('Casa');
+  const [method, setMethod] = useState<PaymentMethod>('pix');
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState('');
   const [sending, setSending] = useState(false);
@@ -155,8 +157,8 @@ export function Checkout() {
         setChoice(added.id);
       }
       const order = await api.createOrder(payload, attempt.current.key);
-      // Se o Pix falhar aqui, o pedido já existe e a próxima tela permite repetir.
-      await api.pay(order.id).catch(() => undefined);
+      // Se o pagamento falhar aqui, o pedido já existe e a próxima tela permite repetir.
+      await api.pay(order.id, method).catch(() => undefined);
       setUser({ ...owner, phone: payload.customer.phone.replace(/\D/g, '') });
       await navigate(`/pedido/${order.id}`, { state: { accountCreated: justCreated.current } });
       clear();
@@ -245,10 +247,11 @@ export function Checkout() {
                 <legend>Frete</legend>
                 <DeliveryOptions zip={zip} quote={quote} />
               </fieldset>
+              <PaymentMethods value={method} onChange={setMethod} disabled={sending} />
               {problem}
               <div className="pay">
                 <button className="button" disabled={sending}>
-                  {sending ? 'Gerando o Pix…' : chosen ? `Pagar ${money(amount)} com Pix` : 'Pagar com Pix'}
+                  {sending ? 'Gerando o pagamento…' : `Pagar ${chosen ? `${money(amount)} ` : ''}com ${inSentence(method)}`}
                 </button>
                 <p className="hint">Ambiente de testes: nenhum valor é cobrado. Use dados fictícios.</p>
               </div>

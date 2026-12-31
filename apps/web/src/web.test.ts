@@ -35,7 +35,7 @@ describe('máscaras', () => {
 
 describe('estado do pedido', () => {
   const order = (status: Order['status'], payment?: string) =>
-    describeOrder({ status, payment: payment ? { status: payment } : null } as Order);
+    describeOrder({ status, payment: payment ? { status: payment, method: 'pix' } : null } as Order);
   it('só mostra sucesso quando o pedido está pago', () => {
     expect(order('paid', 'approved').tone).toBe('success');
     expect(order('awaiting_payment', 'pending').tone).toBe('waiting');

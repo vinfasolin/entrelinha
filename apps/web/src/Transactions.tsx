@@ -1,9 +1,10 @@
 import { api } from './api';
+import { METHODS } from './PaymentMethods';
 import { Failure, useLoad } from './ui';
 
 const LABEL: Record<string, string> = {
-  creating: 'Pix solicitado', pending: 'Pix gerado', approved: 'Pagamento aprovado', declined: 'Pagamento recusado',
-  failed: 'Falha no pagamento', cancelled: 'Pix cancelado', expired: 'Prazo do Pix encerrado',
+  creating: 'Pagamento solicitado', pending: 'Pagamento gerado', approved: 'Pagamento aprovado', declined: 'Pagamento recusado',
+  failed: 'Falha no pagamento', cancelled: 'Pagamento cancelado', expired: 'Prazo encerrado',
 };
 
 /** `version` muda junto com o pagamento e faz a lista recarregar. */
@@ -17,6 +18,7 @@ export function Transactions({ orderId, version }: { orderId: string; version: s
       {data.map((p, index) => (
         <div key={p.id}>
           {data.length > 1 && <h3>Tentativa {data.length - index}</h3>}
+          <p className="hint">{METHODS[p.method].name}</p>
           <ol>
             {p.events.map((e) => (
               <li key={e.to}>

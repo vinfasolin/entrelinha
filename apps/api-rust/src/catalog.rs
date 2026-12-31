@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, types::Json as SqlJson};
 
 use crate::{
-    AppState,
     error::{AppError, Result},
+    routes::AppState,
     validation::Errors,
 };
 

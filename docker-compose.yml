@@ -21,8 +21,11 @@ services:
     environment:
       DATABASE_URL: postgres://entrelinha:${POSTGRES_PASSWORD:-entrelinha_dev}@db:5432/entrelinha
       PORT: 3333
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DB_POOL: ${DB_POOL:-10}
       ORDER_TTL_MINUTES: ${ORDER_TTL_MINUTES:-15}
       GATEWAY_BASE_URL: ${DOCKER_GATEWAY_BASE_URL:-http://sandbox:4010/gateway/api/v1}
+      GATEWAY_TIMEOUT_MS: ${GATEWAY_TIMEOUT_MS:-8000}
       GATEWAY_TOKEN: ${GATEWAY_TOKEN:-token_ficticio_do_sandbox_local}
       ENABLE_PAYMENT_SIMULATION: ${ENABLE_PAYMENT_SIMULATION:-false}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-segredo_ficticio_do_sandbox_local}

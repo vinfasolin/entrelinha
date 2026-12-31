@@ -239,6 +239,26 @@ async function record(base) {
 
   const page = await fetch(`${base}/api/v1/docs/`);
   log.push({ name: 'página da documentação', status: page.status, body: /swagger-ui/.test(await page.text()), headers: {} });
+  const change = (name, path, body, cookie = owner) => call(name, `/api/v1/auth/${path}`, { method: 'PUT', cookie, body });
+  const secret = person('clarice').password;
+  for (const path of ['me', 'email', 'password']) {
+    await change(`${path} de visitante`, path, {}, '');
+    await change(`${path} vazio`, path, {});
+  }
+  await change('altera nome e telefone', 'me', { name: ' Clarice Nova ', phone: '(11) 98888-7777' });
+  await change('apaga o telefone', 'me', { name: 'Clarice Nova', phone: null });
+  await change('nome e telefone inválidos', 'me', { name: 'A', phone: 5 });
+  await change('e-mail com senha errada', 'email', { email: 'nova@example.com', currentPassword: 'errada' });
+  await change('e-mail de outra conta', 'email', { email: 'machado@example.com', currentPassword: secret });
+  await change('troca o e-mail', 'email', { email: 'Nova@Example.com', currentPassword: secret });
+  await post('outra sessão', '/auth/login', { body: { email: 'nova@example.com', password: secret } });
+  const otherSession = lastCookie;
+  await change('senha fraca', 'password', { currentPassword: secret, newPassword: 'fraca' });
+  await change('senha com atual errada', 'password', { currentPassword: 'errada', newPassword: 'Outra senha 2026#' });
+  await change('troca a senha', 'password', { currentPassword: secret, newPassword: 'Outra senha 2026#' });
+  await call('sessão que trocou continua', '/api/v1/auth/me', { cookie: owner });
+  await call('outra sessão caiu', '/api/v1/auth/me', { cookie: otherSession });
+  await post('entra com a senha nova', '/auth/login', { body: { email: 'nova@example.com', password: 'Outra senha 2026#' } });
   await post('sair', '/auth/logout', { cookie: owner });
   await call('sessão encerrada', '/api/v1/auth/me', { cookie: owner });
   await call('contrato OpenAPI', '/api/v1/openapi.json');

@@ -97,6 +97,14 @@ test('endereços', async ({ page }) => {
   await page.getByRole('radio', { name: 'Outro endereço' }).check();
   await review(page, 'sacola-outro');
 });
+test('meus dados', async ({ page }) => {
+  await signUp(page);
+  await page.goto('/conta');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meus dados');
+  await page.getByRole('button', { name: 'Trocar senha' }).click();
+  await expect(page.getByText('Informe sua senha atual.')).toBeVisible();
+  await review(page, 'meus-dados');
+});
 test('entrar pela sacola', async ({ page }) => {
   await addFirstPiece(page);
   await page.goto('/sacola');

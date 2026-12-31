@@ -1,15 +1,21 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useNavigate } from 'react-router';
 import { useAccount } from './account';
 import { api } from './api';
 
 export function SignOut() {
   const { setUser } = useAccount();
+  const navigate = useNavigate();
   const [failed, setFailed] = useState(false);
   async function signOut() {
     setFailed(false);
     try {
       await api.logout();
-      setUser(null);
+      // As páginas da conta já mandam o visitante ao login, com a volta marcada. Isso precisa terminar
+      // antes, para prevalecer o login simples: quem entrar depois pode ser outra pessoa.
+      flushSync(() => setUser(null));
+      await navigate('/entrar', { replace: location.pathname === '/entrar' });
     } catch {
       setFailed(true);
     }

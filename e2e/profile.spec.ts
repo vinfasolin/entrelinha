@@ -52,8 +52,7 @@ test('troca o e-mail com a senha atual e entra com o novo', async ({ page }) => 
   await signIn(page, person.email, person.password);
   await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos.');
   await signIn(page, email, person.password);
-  // Volta para a página em que a pessoa estava.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meus dados');
+  await expect(page.getByRole('heading', { name: 'Meus pedidos' })).toBeVisible();
 });
 
 test('troca a senha e derruba os outros aparelhos', async ({ page, browser, baseURL }) => {

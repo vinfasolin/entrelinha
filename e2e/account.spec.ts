@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addFirstPiece, checkScreen, newPerson, openAccount, signOut, signUp, sql } from './helpers';
+import { addFirstPiece, buy, checkScreen, newPerson, openAccount, signOut, signUp, sql } from './helpers';
 
 const alert = (page: Page) => page.getByRole('alert');
 
@@ -164,14 +164,25 @@ test('excesso de tentativas e loja fora do ar têm mensagem clara', async ({ pag
   await expect(page.getByLabel('E-mail')).toHaveValue('clarice@example.com');
 });
 
-test('sai da conta de qualquer página, sem deixá-la', async ({ page }) => {
-  await signUp(page);
-  await page.goto('/produto/camisa-margem');
-  await openAccount(page);
-  await page.getByRole('banner').getByRole('button', { name: 'Sair' }).click();
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Sair' })).toBeHidden();
-  const menu = page.getByRole('button', { name: 'Abrir menu' });
-  if (await menu.isVisible()) await menu.click();
-  await expect(page.getByRole('banner').getByRole('link', { name: /^Entrar/ })).toBeVisible();
-  await expect(page).toHaveURL(/camisa-margem$/);
+test('sair leva ao login a partir de qualquer página', async ({ page }) => {
+  const person = await signUp(page);
+  await addFirstPiece(page);
+  for (const path of ['/', '/produto/camisa-margem', '/sacola', '/pedidos', '/enderecos', '/conta']) {
+    await page.goto(path);
+    await signOut(page);
+    await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+    await expect(page).toHaveURL('/entrar');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    // A sacola é do aparelho, não da conta.
+    await expect(page.getByRole('link', { name: /^Sacola, 1/ })).toBeVisible();
+    await page.request.post('/api/v1/auth/login', { data: { email: person.email, password: person.password } });
+  }
+});
+
+test('sair na página de um pedido também tira o pedido da tela', async ({ page }) => {
+  await buy(page);
+  await signOut(page);
+  await expect(page).toHaveURL('/entrar');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Pedido não encontrado' })).toBeVisible();
 });

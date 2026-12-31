@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
-import type { Db } from '../../db/pool.js';
+import { z } from 'zod';
+import { withTransaction, type Db } from '../../db/pool.js';
 import { AppError } from '../../http/errors.js';
 import { hashPassword, verifyPassword } from './password.js';
 
@@ -46,6 +47,43 @@ export class AuthService {
     if (!rows[0] || !valid) throw new AppError(401, 'invalid_credentials', 'E-mail ou senha incorretos.');
     const { password_hash: _, ...user } = rows[0];
     return user;
+  }
+
+  async updateProfile(id: string, { name, phone }: { name: string; phone: string | null }): Promise<User> {
+    const { rows } = await this.db.query<User>(
+      'UPDATE users SET name = $2, phone = $3 WHERE id = $1 RETURNING id, name, email, role, phone',
+      [id, name, phone],
+    );
+    return rows[0]!;
+  }
+
+  async confirmPassword(id: string, password: string): Promise<void> {
+    const { rows } = await this.db.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [id]);
+    if (!(await verifyPassword(password, rows[0]!.password_hash))) {
+      throw new z.ZodError([{ code: 'custom', path: ['currentPassword'], message: 'Senha atual incorreta.', input: undefined }]);
+    }
+  }
+
+  async changeEmail(id: string, email: string): Promise<User> {
+    try {
+      const { rows } = await this.db.query<User>(
+        'UPDATE users SET email = $2 WHERE id = $1 RETURNING id, name, email, role, phone', [id, email],
+      );
+      return rows[0]!;
+    } catch (error) {
+      // Quem decide é o índice único: consultar antes deixaria passar duas trocas simultâneas.
+      if ((error as { code?: string }).code !== '23505') throw error;
+      throw new AppError(409, 'email_taken', 'Já existe uma conta com este e-mail.');
+    }
+  }
+
+  /** Encerra as outras sessões: quem troca a senha pode estar expulsando alguém. */
+  async changePassword(req: Request, id: string, password: string): Promise<void> {
+    const hash = await hashPassword(password);
+    await withTransaction(this.db, async (tx) => {
+      await tx.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, hash]);
+      await tx.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [id, sha256(sessionToken(req) ?? '')]);
+    });
   }
 
   async openSession(user: User): Promise<string> {

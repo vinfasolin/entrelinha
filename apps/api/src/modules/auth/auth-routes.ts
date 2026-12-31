@@ -1,22 +1,29 @@
 import { Router, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { emailField, nameField } from '../../http/fields.js';
+import { digits, emailField, nameField } from '../../http/fields.js';
 import { missingRules } from './password-rules.js';
 import { SESSION_COOKIE, SESSION_DAYS, type AuthService, type User } from './auth-service.js';
 
+const newPassword = z
+  .string({ error: 'Informe uma senha.' })
+  .max(128, 'Use até 128 caracteres.')
+  .superRefine((password, ctx) => {
+    const missing = missingRules(password);
+    if (missing.length) ctx.addIssue({ code: 'custom', message: `Falta na senha: ${missing.join(', ')}.` });
+  });
 const registerSchema = z.object({
   name: nameField,
   email: emailField,
-  password: z
-    .string({ error: 'Informe uma senha.' })
-    .max(128, 'Use até 128 caracteres.')
-    .superRefine((password, ctx) => {
-      const missing = missingRules(password);
-      if (missing.length) ctx.addIssue({ code: 'custom', message: `Falta na senha: ${missing.join(', ')}.` });
-    }),
+  password: newPassword,
 });
 const loginSchema = z.object({ email: emailField, password: z.string({ error: 'Informe sua senha.' }).min(1, 'Informe sua senha.').max(128, 'Use até 128 caracteres.') });
+
+const profileSchema = z.object({ name: nameField, phone: digits(/^\d{10,11}$/, 'Informe o telefone com DDD.').nullable() });
+/** Trocar o que dá acesso à conta exige a senha atual, mesmo com a sessão aberta. */
+const currentPassword = z.string({ error: 'Informe sua senha atual.' }).min(1, 'Informe sua senha atual.').max(128, 'Use até 128 caracteres.');
+const emailSchema = z.object({ email: emailField, currentPassword });
+const passwordSchema = z.object({ currentPassword, newPassword });
 
 const publicUser = ({ name, email, role, phone }: User) => ({ name, email, role, phone });
 
@@ -55,6 +62,26 @@ export function authRoutes(auth: AuthService, options: { cookieSecure: boolean; 
   router.get('/auth/me', async (req, res) => {
     const user = await auth.user(req);
     res.json({ data: user && publicUser(user) });
+  });
+
+  router.put('/auth/me', async (req, res) => {
+    const user = await auth.requireUser(req);
+    res.json({ data: publicUser(await auth.updateProfile(user.id, profileSchema.parse(req.body))) });
+  });
+
+  router.put('/auth/email', attempts, async (req, res) => {
+    const user = await auth.requireUser(req);
+    const { email, currentPassword } = emailSchema.parse(req.body);
+    await auth.confirmPassword(user.id, currentPassword);
+    res.json({ data: publicUser(await auth.changeEmail(user.id, email)) });
+  });
+
+  router.put('/auth/password', attempts, async (req, res) => {
+    const user = await auth.requireUser(req);
+    const input = passwordSchema.parse(req.body);
+    await auth.confirmPassword(user.id, input.currentPassword);
+    await auth.changePassword(req, user.id, input.newPassword);
+    res.status(204).end();
   });
 
   return router;

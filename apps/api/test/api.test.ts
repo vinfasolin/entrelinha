@@ -475,6 +475,54 @@ describe('documentação', () => {
   });
 });
 
+describe('meus dados', () => {
+  const put = (agent: Awaited<ReturnType<typeof signUp>>, path: string, body: object) => agent.put(`/api/v1/auth${path}`).send(body);
+  const password = 'Uma senha l0nga!';
+
+  it('altera nome e telefone', async () => {
+    const agent = await signUp(build().app, 'Clarice');
+    const saved = await put(agent, '/me', { name: ' Clarice Lispector ', phone: '(11) 98888-7777', role: 'admin' });
+    expect(saved.body.data).toEqual({ name: 'Clarice Lispector', email: 'clarice@example.com', role: 'customer', phone: '11988887777' });
+    expect((await put(agent, '/me', { name: 'Clarice Lispector', phone: null })).body.data.phone).toBeNull();
+    const invalid = await put(agent, '/me', { name: 'A', phone: '1' });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error.fields.map((f: { path: string }) => f.path)).toEqual(['name', 'phone']);
+  });
+
+  it('troca o e-mail só com a senha atual e sem repetir o de outra conta', async () => {
+    const { app } = build();
+    await signUp(app, 'Ana');
+    const agent = await signUp(app, 'Clarice');
+    const wrong = await put(agent, '/email', { email: 'nova@example.com', currentPassword: 'errada' });
+    expect(wrong.status).toBe(422);
+    expect(wrong.body.error.fields).toEqual([{ path: 'currentPassword', message: 'Senha atual incorreta.' }]);
+    expect((await put(agent, '/email', { email: 'ANA@example.com', currentPassword: password })).body.error.code).toBe('email_taken');
+    expect((await put(agent, '/email', { email: 'Nova@Example.com', currentPassword: password })).body.data.email).toBe('nova@example.com');
+    expect((await post(app, '/auth/login', { email: 'nova@example.com', password })).status).toBe(200);
+    expect((await post(app, '/auth/login', { email: 'clarice@example.com', password })).status).toBe(401);
+  });
+
+  it('troca a senha, mantém esta sessão e encerra as outras', async () => {
+    const { app } = build();
+    const agent = await signUp(app, 'Clarice');
+    const other = request.agent(app);
+    await other.post('/api/v1/auth/login').send({ email: 'clarice@example.com', password }).expect(200);
+    const next = 'Outra senha 2026#';
+    expect((await put(agent, '/password', { currentPassword: 'errada', newPassword: next })).status).toBe(422);
+    expect((await put(agent, '/password', { currentPassword: password, newPassword: 'fraca' })).status).toBe(422);
+    expect((await put(agent, '/password', { currentPassword: password, newPassword: next })).status).toBe(204);
+    expect((await agent.get('/api/v1/auth/me')).body.data).not.toBeNull();
+    expect((await other.get('/api/v1/auth/me')).body.data).toBeNull();
+    expect((await post(app, '/auth/login', { email: 'clarice@example.com', password })).status).toBe(401);
+    expect((await post(app, '/auth/login', { email: 'clarice@example.com', password: next })).status).toBe(200);
+  });
+
+  it('exige sessão', async () => {
+    const { app } = build();
+    for (const path of ['me', 'email', 'password']) expect((await request(app).put(`/api/v1/auth/${path}`).send({})).status).toBe(401);
+  });
+});
+
 describe('contas', () => {
   it('cria conta, entra, sai e nunca devolve a senha', async () => {
     const { app } = build();

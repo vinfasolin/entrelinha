@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway } from './gateway.js';
+import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway, type PaymentMethod } from './gateway.js';
 
 const OFFICIAL_HOST = 'www.juntosefaz.com.br';
 
@@ -30,12 +30,12 @@ export class JuntosSeFazGateway implements PaymentGateway {
     this.name = new URL(options.baseUrl).hostname === OFFICIAL_HOST ? 'juntosefaz' : 'sandbox-local';
   }
 
-  async createPix(input: { amountCents: number; reference: string; description: string }): Promise<GatewayPayment> {
+  async create(input: { method: PaymentMethod; amountCents: number; reference: string; description: string }): Promise<GatewayPayment> {
     const amount = input.amountCents / 100;
     const body = await this.post('/payments', {
       amount,
       currency: 'BRL',
-      method: 'pix',
+      method: input.method,
       reference: input.reference,
       description: input.description,
     });

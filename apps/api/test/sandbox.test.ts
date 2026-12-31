@@ -5,7 +5,7 @@ import { createSandbox } from '../../sandbox/src/app.js';
 import { JuntosSeFazGateway } from '../src/modules/payments/juntosefaz-gateway.js';
 
 // Integração por HTTP real: o adaptador de produção contra o sandbox local.
-const input = { amountCents: 18990, reference: 'ref-1', description: 'Pedido' };
+const input = { method: 'pix' as const, amountCents: 18990, reference: 'ref-1', description: 'Pedido' };
 let server: Server;
 let origin: string;
 
@@ -31,7 +31,7 @@ beforeEach(() => setScenario('normal'));
 
 describe('adaptador contra o sandbox local', () => {
   it('cria o Pix e aplica cada decisão', async () => {
-    const payment = await gateway().createPix(input);
+    const payment = await gateway().create(input);
     expect(payment).toMatchObject({ status: 'pending', pixCode: `SIMULATED_PIX_NOT_PAYABLE_${payment.id}` });
     expect((await gateway().act(payment.id, 'approve')).status).toBe('approved');
     expect((await gateway().act(payment.id, 'decline')).status).toBe('declined');
@@ -47,7 +47,7 @@ describe('adaptador contra o sandbox local', () => {
   });
 
   it('recusa token inválido', async () => {
-    await expect(gateway('errado').createPix(input)).rejects.toMatchObject({ reason: 'http', message: 'HTTP 401' });
+    await expect(gateway('errado').create(input)).rejects.toMatchObject({ reason: 'http', message: 'HTTP 401' });
   });
 
   it('segue a documentação: valida o valor e não guarda estado', async () => {
@@ -55,7 +55,7 @@ describe('adaptador contra o sandbox local', () => {
     const url = `${origin}/gateway/api/v1/payments`;
     const invalid = await fetch(url, { method: 'POST', headers, body: '{"amount":0}' });
     expect([invalid.status, await invalid.json()]).toEqual([422, { error: 'invalid_amount' }]);
-    const { id } = await gateway().createPix(input);
+    const { id } = await gateway().create(input);
     await gateway().act(id, 'approve');
     expect(await (await fetch(`${url}/${id}`, { headers })).json()).toMatchObject({ id, status: 'pending' });
   });
@@ -67,6 +67,6 @@ describe('adaptador contra o sandbox local', () => {
     ['invalid_response', 'invalid_response'],
   ])('cenário %s vira erro %s', async (scenario, reason) => {
     await setScenario(scenario);
-    await expect(gateway().createPix(input)).rejects.toMatchObject({ reason });
+    await expect(gateway().create(input)).rejects.toMatchObject({ reason });
   });
 });

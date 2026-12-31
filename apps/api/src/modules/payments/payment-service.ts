@@ -3,7 +3,7 @@ import { withTransaction, type Db, type Tx } from '../../db/pool.js';
 import { AppError, notFound } from '../../http/errors.js';
 import type { WebhookEvent } from '../webhooks/webhook-routes.js';
 import { closeOrder, lockOrder, type OrderRow } from '../orders/order-repository.js';
-import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway } from './gateway.js';
+import { GatewayError, type GatewayAction, type GatewayPayment, type PaymentGateway, type PaymentMethod } from './gateway.js';
 import { canTransition, type PaymentStatus } from './payment-state.js';
 
 interface PaymentRow {
@@ -31,7 +31,7 @@ export class PaymentService {
    * segurar locks durante a espera pela rede; a linha "creating", gravada
    * antes, é o que impede uma segunda cobrança simultânea.
    */
-  async start(orderId: string): Promise<{ created: boolean }> {
+  async start(orderId: string, method: PaymentMethod): Promise<{ created: boolean }> {
     const payment = await withTransaction(this.db, async (tx) => {
       const order = await this.lockOpenOrder(tx, orderId);
       const active = await this.activePayment(tx, orderId);
@@ -41,9 +41,9 @@ export class PaymentService {
         await this.transition(tx, active, 'failed', 'recovery');
       }
       const { rows } = await tx.query<PaymentRow>(
-        `INSERT INTO payments (order_id, provider, amount_cents, created_at)
-         VALUES ($1, $2, $3, clock_timestamp()) RETURNING *`,
-        [orderId, this.gateway.name, order.total_cents],
+        `INSERT INTO payments (order_id, provider, method, amount_cents, created_at)
+         VALUES ($1, $2, $3, $4, clock_timestamp()) RETURNING *`,
+        [orderId, this.gateway.name, method, order.total_cents],
       );
       await this.recordEvent(tx, rows[0]!.id, null, 'creating', 'checkout');
       return rows[0]!;
@@ -52,7 +52,8 @@ export class PaymentService {
 
     let remote: GatewayPayment;
     try {
-      remote = await this.gateway.createPix({
+      remote = await this.gateway.create({
+        method,
         amountCents: payment.amount_cents,
         reference: payment.id,
         description: `Pedido ${orderId}`,
@@ -67,7 +68,7 @@ export class PaymentService {
     await withTransaction(this.db, async (tx) => {
       const current = (await this.lockPayment(tx, payment.id))!;
       if (!canTransition(current.status, status)) {
-        throw new AppError(409, 'payment_closed', 'O pedido foi encerrado antes de o Pix ser gerado.');
+        throw new AppError(409, 'payment_closed', 'O pedido foi encerrado antes de o pagamento ser gerado.');
       }
       await tx.query('UPDATE payments SET provider_id = $2, pix_code = $3 WHERE id = $1', [
         payment.id, remote.id, remote.pixCode,
@@ -84,7 +85,7 @@ export class PaymentService {
       return this.activePayment(tx, orderId);
     });
     if (active?.status === 'creating') {
-      throw new AppError(409, 'payment_in_progress', 'O Pix está sendo gerado. Aguarde um instante.');
+      throw new AppError(409, 'payment_in_progress', 'O pagamento está sendo gerado. Aguarde um instante.');
     }
     if (active) {
       await this.act(active, 'cancel', 'customer');
@@ -93,7 +94,7 @@ export class PaymentService {
     await withTransaction(this.db, async (tx) => {
       await this.lockOpenOrder(tx, orderId);
       if (await this.activePayment(tx, orderId)) {
-        throw new AppError(409, 'payment_in_progress', 'Um novo Pix acabou de ser gerado. Tente de novo.');
+        throw new AppError(409, 'payment_in_progress', 'Um novo pagamento acabou de ser gerado. Tente de novo.');
       }
       await closeOrder(tx, orderId, 'cancelled');
     });
@@ -106,7 +107,7 @@ export class PaymentService {
       return this.activePayment(tx, orderId);
     });
     if (active?.status !== 'pending') {
-      throw new AppError(409, 'no_pending_payment', 'Não há Pix aguardando pagamento neste pedido.');
+      throw new AppError(409, 'no_pending_payment', 'Não há pagamento pendente neste pedido.');
     }
     await this.act(active, action, 'simulation');
   }
@@ -159,7 +160,7 @@ export class PaymentService {
 
   private async act(payment: PaymentRow, action: GatewayAction, source: string) {
     if (payment.provider !== this.gateway.name) {
-      throw new AppError(409, 'gateway_mismatch', 'Este Pix foi gerado em outro gateway.');
+      throw new AppError(409, 'gateway_mismatch', 'Este pagamento foi gerado em outro gateway.');
     }
     const expected = ({ approve: 'approved', decline: 'declined', cancel: 'cancelled' } as const)[action];
     let remote: GatewayPayment;

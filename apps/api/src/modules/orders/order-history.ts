@@ -32,7 +32,7 @@ const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 /** Todas as tentativas de pagamento do pedido, com a trilha de estados de cada uma. */
 export async function listTransactions(db: Db, orderId: string) {
   const { rows } = await db.query(
-    `SELECT p.id, p.status, p.provider, p.amount_cents AS "amountCents", p.created_at AS "createdAt",
+    `SELECT p.id, p.status, p.provider, p.method, p.amount_cents AS "amountCents", p.created_at AS "createdAt",
             (SELECT json_agg(json_build_object('from', e.from_status, 'to', e.to_status, 'source', e.source,
                       'createdAt', to_char(e.created_at AT TIME ZONE 'UTC', ${ISO})) ORDER BY e.id)
                FROM payment_events e WHERE e.payment_id = p.id) AS events

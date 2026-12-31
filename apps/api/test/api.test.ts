@@ -363,6 +363,31 @@ describe('pagamento', () => {
     expect(await stock()).toBe(4);
   });
 
+  it.each(['credit_card', 'debit_card', 'boleto'])('aceita %s simulado, sem código Pix', async (method) => {
+    const { app } = build();
+    const id = await createOrder(app);
+    const started = await post(app, `/orders/${id}/payments`, { method });
+    expect(started.status).toBe(201);
+    expect(started.body.data.payment).toMatchObject({ method, status: 'pending', pixCode: null });
+    await post(app, `/orders/${id}/simulate`, { action: 'decline' });
+    // Depois da recusa, dá para trocar de meio.
+    expect((await post(app, `/orders/${id}/payments`)).body.data.payment).toMatchObject({ method: 'pix', status: 'pending' });
+    const { data } = (await get(app, `/orders/${id}/payments`)).body;
+    expect(data.map((p: { method: string }) => p.method)).toEqual(['pix', method]);
+  });
+
+  it('recusa meio de pagamento desconhecido e ignora dados de cartão', async () => {
+    const { app } = build();
+    const id = await createOrder(app);
+    const invalid = await post(app, `/orders/${id}/payments`, { method: 'cheque' });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error.fields).toEqual([{ path: 'method', message: 'Escolha Pix, cartão ou boleto.' }]);
+    await post(app, `/orders/${id}/payments`, { method: 'credit_card', cardNumber: '4111111111111111' });
+    const { rows } = await db.query('SELECT row_to_json(p)::text AS row FROM payments p');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].row).not.toContain('4111');
+  });
+
   it('gera uma única cobrança com cliques simultâneos', async () => {
     const { app } = build();
     const id = await createOrder(app);
@@ -415,13 +440,13 @@ describe('pagamento', () => {
   it('falha do gateway vira 502, não aprova nada e permite repetir', async () => {
     const { app } = build();
     const id = await createOrder(app);
-    const original = gateway.createPix.bind(gateway);
-    gateway.createPix = async () => {
+    const original = gateway.create.bind(gateway);
+    gateway.create = async () => {
       throw new GatewayError('http', 'HTTP 500');
     };
     expect((await post(app, `/orders/${id}/payments`)).status).toBe(502);
     expect((await get(app, `/orders/${id}`)).body.data.payment.status).toBe('failed');
-    gateway.createPix = original;
+    gateway.create = original;
     expect((await post(app, `/orders/${id}/payments`)).status).toBe(201);
   });
 

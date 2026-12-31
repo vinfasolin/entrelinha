@@ -3,6 +3,7 @@ import type { Address } from '../addresses/address-schema.js';
 import type { User } from '../auth/auth-service.js';
 import type { ShippingService } from '../shipping/freight.js';
 import type { Fulfillment } from './fulfillment.js';
+import type { PaymentMethod } from '../payments/gateway.js';
 import type { PaymentStatus } from '../payments/payment-state.js';
 
 export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'expired';
@@ -59,7 +60,7 @@ export interface OrderView {
   fulfillment: { status: Fulfillment; trackingCode: string | null; shippedAt: string | null; deliveredAt: string | null } | null;
   /** Só para o dono com conta e para o administrador; nulo para quem tem apenas o link. */
   recipient: { name: string; address: ShippingAddress } | null;
-  payment: { id: string; status: PaymentStatus; provider: string; amountCents: number; pixCode: string | null } | null;
+  payment: { id: string; status: PaymentStatus; provider: string; method: PaymentMethod; amountCents: number; pixCode: string | null } | null;
 }
 
 /** O link do pedido pode ser compartilhado: dados pessoais saem mascarados. */
@@ -83,7 +84,7 @@ export async function findOrder(db: Queryable, id: string, user: User | null): P
             (SELECT json_agg(json_build_object('productName', i.product_name, 'size', i.size,
                       'unitPriceCents', i.unit_price_cents, 'quantity', i.quantity) ORDER BY i.variant_id)
                FROM order_items i WHERE i.order_id = o.id) AS items,
-            (SELECT json_build_object('id', p.id, 'status', p.status, 'provider', p.provider,
+            (SELECT json_build_object('id', p.id, 'status', p.status, 'provider', p.provider, 'method', p.method,
                       'amountCents', p.amount_cents, 'pixCode', p.pix_code)
                FROM payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC LIMIT 1) AS payment
      FROM orders o WHERE o.id = $1`,

@@ -4,11 +4,15 @@ import type { Db } from '../../db/pool.js';
 import { AppError } from '../../http/errors.js';
 import { uuidParam } from '../../http/fields.js';
 import type { AuthService } from '../auth/auth-service.js';
+import { PAYMENT_METHODS } from '../payments/gateway.js';
 import type { PaymentService } from '../payments/payment-service.js';
 import { advanceFulfillment, fulfillmentSchema } from './fulfillment.js';
 import { historyQuery, listOrders, listTransactions } from './order-history.js';
 import { createOrderSchema, idempotencyKey } from './order-schema.js';
 import type { OrderService } from './order-service.js';
+
+/** Sem corpo, vale Pix. Nenhum dado de cartão é aceito nem guardado. */
+const paymentSchema = z.object({ method: z.enum(PAYMENT_METHODS, 'Escolha Pix, cartão ou boleto.').default('pix') });
 
 interface Dependencies {
   db: Db;
@@ -60,9 +64,10 @@ export function orderRoutes({ db, auth, orders, payments, simulationEnabled }: D
 
   router.post('/orders/:id/payments', async (req, res) => {
     const { id } = uuidParam.parse(req.params);
+    const { method } = paymentSchema.parse(req.body ?? {});
     const user = await auth.user(req);
     await orders.assertAccess(id, user);
-    const { created } = await payments.start(id);
+    const { created } = await payments.start(id, method);
     res.status(created ? 201 : 200).json({ data: await orders.get(id, user) });
   });
 

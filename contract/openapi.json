@@ -3,7 +3,7 @@
   "info": {
     "title": "Entrelinha API",
     "version": "1.0.0",
-    "description": "Catálogo, pedidos e pagamentos Pix em ambiente de testes. Valores em centavos. Comprar exige conta, e cada pedido só é visível ao dono e a administradores; para os demais, a resposta é 404."
+    "description": "Catálogo, pedidos e pagamentos em ambiente de testes (Pix; cartão e boleto simulados). Valores em centavos. Comprar exige conta, e cada pedido só é visível ao dono e a administradores; para os demais, a resposta é 404."
   },
   "servers": [
     {
@@ -587,7 +587,7 @@
         ]
       },
       "post": {
-        "summary": "Gera o Pix ou devolve o que já está ativo",
+        "summary": "Inicia o pagamento ou devolve o que já está ativo",
         "parameters": [
           {
             "name": "id",
@@ -599,9 +599,32 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "description": "Sem corpo, vale Pix. Cartão e boleto são simulados: nenhum dado de cartão é aceito.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "pix",
+                      "credit_card",
+                      "debit_card",
+                      "boleto"
+                    ],
+                    "default": "pix"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Já havia um Pix ativo",
+            "description": "Já havia um pagamento ativo",
             "content": {
               "application/json": {
                 "schema": {
@@ -616,7 +639,7 @@
             }
           },
           "201": {
-            "description": "Pix gerado",
+            "description": "Pagamento iniciado",
             "content": {
               "application/json": {
                 "schema": {
@@ -632,6 +655,16 @@
           },
           "409": {
             "description": "Pedido encerrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Meio de pagamento inválido",
             "content": {
               "application/json": {
                 "schema": {
@@ -714,7 +747,7 @@
     },
     "/orders/{id}/simulate": {
       "post": {
-        "summary": "Somente testes: aprova ou recusa o Pix no staging",
+        "summary": "Somente testes: aprova ou recusa o pagamento no staging",
         "description": "Responde 404 quando ENABLE_PAYMENT_SIMULATION não é true.",
         "parameters": [
           {
@@ -765,7 +798,7 @@
             }
           },
           "409": {
-            "description": "Sem Pix pendente",
+            "description": "Sem pagamento pendente",
             "content": {
               "application/json": {
                 "schema": {
@@ -1875,7 +1908,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Só no Pix"
               },
               "status": {
                 "enum": [
@@ -1886,6 +1920,15 @@
                   "failed",
                   "cancelled",
                   "expired"
+                ]
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "pix",
+                  "credit_card",
+                  "debit_card",
+                  "boleto"
                 ]
               }
             }
@@ -2122,6 +2165,15 @@
                 }
               }
             }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "pix",
+              "credit_card",
+              "debit_card",
+              "boleto"
+            ]
           }
         }
       },

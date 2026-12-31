@@ -193,7 +193,8 @@ pedido pago → envio: preparing → shipped → delivered     registrado pelo a
 Segundo a documentação, o staging não persiste pagamentos, `GET /payments/:id` responde `pending` para qualquer id e não há validação de transições. Consequências no projeto:
 
 - **O banco da aplicação é a fonte da verdade.** Consultar o gateway poderia "desfazer" um pagamento aprovado.
-- **A documentação não descreve webhooks.** O formato usado aqui é uma proposta própria, enviada só pelo sandbox local (veja abaixo). A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
+- **Só o Pix tem comportamento próprio.** O campo `method` aceita qualquer texto: em 30/12/2026, `credit_card`, `debit_card`, `boleto` e até um nome inventado responderam 201, sem dados de cartão, parcelas ou linha digitável. Oferecer esses meios seria só trocar o rótulo, por isso a loja aceita apenas Pix.
+- **A documentação não define avisos de pagamento.** Existe um recurso `/webhooks`, com as mesmas respostas simuladas dos demais, mas sem endereço de entrega, eventos ou assinatura. O formato usado aqui é uma proposta própria, enviada só pelo sandbox local (veja abaixo). A decisão do banco é simulada por `POST /orders/:id/simulate`, que chama o gateway pelo backend. A rota responde 404 se `ENABLE_PAYMENT_SIMULATION` não for `true`.
 - **As transições são validadas aqui**, em `payment-state.ts`.
 
 ### Webhooks

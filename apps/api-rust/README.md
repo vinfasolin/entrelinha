@@ -44,7 +44,7 @@ sh apps/api-rust/cargo.sh test    # roda o cargo no Docker, sem instalar Rust
 | Camada | O que cobre |
 |---|---|
 | Testes unitários | Senha, sessão, limites por IP, estados do pagamento, assinatura do webhook, envio, CEP e frete, inclusive com a transportadora ou a busca de CEP fora do ar |
-| [`benchmark/parity.mjs`](../../benchmark/parity.mjs) | Envia a mesma sequência às duas APIs e exige respostas iguais: 202, entre status, corpo, cabeçalhos e cookies |
+| [`benchmark/parity.mjs`](../../benchmark/parity.mjs) | Envia a mesma sequência às duas APIs e exige respostas iguais: 221, entre status, corpo, cabeçalhos e cookies |
 | [Playwright](../../README.md#ui-e-ux-com-playwright) | A loja inteira no navegador, em desktop, Android e iPhone emulados, com esta API no lugar da de Node |
 
 O CI roda os testes unitários e os de navegador a cada push. A comparação de respostas é manual, e o passo a passo está em [benchmark](../../benchmark/README.md#como-repetir).

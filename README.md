@@ -1,6 +1,6 @@
 # Entrelinha
 
-Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout em ambiente de testes com Pix e, simulados, cartão e boleto, acompanhamento do pagamento à entrega, contas com histórico e endereços salvos e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
+Loja virtual de vestuário e acessórios para quem lê até a nota de rodapé. Projeto do desafio técnico Fullstack Pleno: catálogo com busca, sacola com endereço e frete pelo CEP, checkout em ambiente de testes com Pix e, simulados, cartão e boleto, acompanhamento do pagamento à entrega, contas com histórico, endereços salvos e dados editáveis e área administrativa. O objetivo é mostrar um fluxo de compra completo, em que o estado do pedido continua correto mesmo quando o gateway falha. A marca e os produtos são fictícios.
 
 Há **duas implementações da mesma API**, em Node.js e em Rust, com o mesmo banco, o mesmo contrato e o mesmo frontend. A de Node é a principal, por ser a stack da vaga. A de Rust existe para [comparar o desempenho](benchmark/README.md) e tem [README próprio](apps/api-rust/README.md).
 
@@ -92,6 +92,7 @@ npm run test:e2e
 | `e2e/menu.spec.ts` | **Menu**: categorias, busca, conta e menu lateral do celular, em seis larguras |
 | `e2e/mobile.spec.ts` | **Celular**: compra completa por toque, deslizar a foto com o dedo e aparelho deitado (Android e iPhone simulados) |
 | `e2e/ux.spec.ts` | **Situações reais**: clique duplo em pagar, erro sem perder o que foi digitado, sacola após recarregar, busca de CEP fora do ar, página que pula ao carregar |
+| `e2e/profile.spec.ts` | **Meus dados**: nome, telefone, e-mail e senha, com erros, outros aparelhos desconectados e pagamento de uma compra recusada pelo histórico |
 | `e2e/speed.spec.ts` | **Velocidade**: peso máximo da primeira visita, fotos em AVIF, código comprimido, vitrine e foto da peça visíveis antes do JavaScript e todos os arquivos de foto do catálogo |
 | `e2e/screens.spec.ts` | **Telas**, em cinco larguras de 320 a 1440 px: rolagem horizontal, texto cortado, alvos de toque de 44 px e acessibilidade (axe, WCAG 2.2 AA) |
 
@@ -216,6 +217,8 @@ curl -X POST http://localhost:4010/_sandbox/webhooks -H 'Content-Type: applicati
 - **Se o e-mail já tem conta,** a loja pede a senha ali mesmo, sem perder as peças nem o que foi digitado.
 - **A primeira compra guarda** o telefone e o endereço, que vira o padrão. Nas seguintes, os dados já vêm preenchidos.
 - **Até 10 endereços por conta,** chamados de Casa, Trabalho ou como a pessoa quiser, no checkout ou em `/enderecos`. O banco garante um único padrão por conta. Ao excluir o padrão, o mais recente assume.
+- **Em `/conta` a pessoa altera** nome, telefone, e-mail e senha. Trocar e-mail ou senha exige a senha atual, e a troca de senha encerra as sessões dos outros aparelhos.
+- **Compra recusada continua aberta** até o fim do prazo de reserva (`ORDER_TTL_MINUTES`). Dá para pagar de novo, com qualquer meio, pela página do pedido ou pelo histórico.
 - **A conta criada na compra já fica aberta,** e a página do pedido avisa.
 - **O pedido guarda uma cópia do endereço.** Editar ou excluir um endereço não muda pedidos já feitos.
 
@@ -299,6 +302,8 @@ Documentação navegável em http://localhost:8088/api/v1/docs (ou na porta 3333
 | POST | `/api/v1/admin/orders/:id/fulfillment` | Registra envio ou entrega, só para administradores |
 | POST | `/api/v1/auth/register`, `/login`, `/logout` | Conta e sessão |
 | GET | `/api/v1/auth/me` | Conta atual |
+| PUT | `/api/v1/auth/me` | Altera nome e telefone |
+| PUT | `/api/v1/auth/email`, `/password` | Troca e-mail ou senha, com a senha atual |
 | GET, POST | `/api/v1/addresses` | Endereços da conta |
 | PUT, DELETE | `/api/v1/addresses/:id` | Altera ou exclui um endereço |
 | POST | `/api/v1/addresses/:id/default` | Torna o endereço padrão |
@@ -366,4 +371,4 @@ As fotos são do [Pexels](https://www.pexels.com/license/), que permite usar e e
 - **Minha revisão:**
   - **O que decidi:** o tema da loja, a API em Node.js, os serviços de CEP e frete, as contas e credenciais usadas no Juntos Se Faz e no Melhor Envio, e uma segunda versão da API em Rust, para comparar o desempenho.
   - **O que testei à mão:** a loja no navegador, com busca, escolha de tamanho, CEP, frete e a compra até o Pix aprovado no staging.
-  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta, carregamento mais rápido, com imagens comprimidas, e cartão e boleto simulados.
+  - **O que mudei depois de usar:** pedi frete já na página da peça e na sacola, sacola em janela além da página própria, ícone para remover itens, regras de senha segura e botão para mostrar a senha. No visual, pedi fotos reais, carrossel, lupa, fotos do mesmo tamanho, quatro peças por linha, botão de sair e um menu novo. Por fim, pedi conta obrigatória ao finalizar a compra, vários endereços por conta, carregamento mais rápido, com imagens comprimidas, cartão e boleto simulados e uma página para alterar os dados da conta.

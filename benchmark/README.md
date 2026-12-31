@@ -45,7 +45,7 @@ Criar o pedido e gerar o Pix, uma compra por vez, com o gateway simulado demoran
 
 ## O que é igual e o que não é
 
-As duas APIs usam o mesmo banco, o mesmo SQL nas operações principais, o mesmo total de conexões e o mesmo contrato. `parity.mjs` compara 202 respostas (status, corpo, cabeçalhos e cookies) e todas coincidem.
+As duas APIs usam o mesmo banco, o mesmo SQL nas operações principais, o mesmo total de conexões e o mesmo contrato. `parity.mjs` compara 221 respostas (status, corpo, cabeçalhos e cookies) e todas coincidem.
 
 O teste compara duas implementações completas, e não só as linguagens. Estas diferenças pesam no resultado:
 

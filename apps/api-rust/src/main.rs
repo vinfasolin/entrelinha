@@ -90,11 +90,24 @@ async fn show_order(State(state): State<AppState>, Path(id): Path<String>, heade
     Ok(Json(json!({ "data": orders::find(&state.db, id, user.as_ref()).await? })))
 }
 
-async fn start_payment(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Result<Response> {
+/// Sem corpo, vale Pix. Nenhum dado de cartão é aceito nem guardado.
+async fn start_payment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Response> {
     let id = uuid(&id)?;
+    let empty = body.as_ref().is_ok_and(Bytes::is_empty);
+    let body = if empty { json!({}) } else { json_body(body)? };
+    let method = body
+        .get("method")
+        .map_or(Some("pix"), Value::as_str)
+        .filter(|m| ["pix", "credit_card", "debit_card", "boleto"].contains(m))
+        .ok_or_else(|| AppError::field("method", "Escolha Pix, cartão ou boleto."))?;
     let user = auth::user(&state.db, &headers).await?;
     orders::assert_access(&state.db, id, user.as_ref()).await?;
-    let created = payments::start(&state.db, &state.gateway, id).await?;
+    let created = payments::start(&state.db, &state.gateway, id, method).await?;
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
     Ok((status, Json(json!({ "data": orders::find(&state.db, id, user.as_ref()).await? }))).into_response())
 }

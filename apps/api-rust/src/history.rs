@@ -97,6 +97,7 @@ struct TransactionRow {
     id: Uuid,
     status: String,
     provider: String,
+    method: String,
     amount_cents: i32,
     created_at: DateTime<Utc>,
     events: SqlJson<Value>,
@@ -105,7 +106,7 @@ struct TransactionRow {
 /// Todas as tentativas de pagamento do pedido, com a trilha de estados de cada uma.
 pub async fn transactions(db: &PgPool, order_id: Uuid) -> Result<Value> {
     let rows: Vec<TransactionRow> = sqlx::query_as(
-        r#"SELECT p.id, p.status, p.provider, p.amount_cents, p.created_at,
+        r#"SELECT p.id, p.status, p.provider, p.method, p.amount_cents, p.created_at,
                 (SELECT json_agg(json_build_object('from', e.from_status, 'to', e.to_status, 'source', e.source,
                           'createdAt', to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                           ORDER BY e.id)
@@ -119,7 +120,7 @@ pub async fn transactions(db: &PgPool, order_id: Uuid) -> Result<Value> {
         .into_iter()
         .map(|p| {
             json!({
-                "id": p.id, "status": p.status, "provider": p.provider, "amountCents": p.amount_cents,
+                "id": p.id, "status": p.status, "method": p.method, "provider": p.provider, "amountCents": p.amount_cents,
                 "createdAt": iso(p.created_at), "events": p.events.0,
             })
         })

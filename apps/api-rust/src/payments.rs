@@ -148,7 +148,7 @@ pub async fn apply_webhook(db: &PgPool, gateway: &Gateway, event: &Event) -> Res
 
 /// A chamada ao gateway fica fora da transação; a linha "creating", gravada
 /// antes, é o que impede uma segunda cobrança simultânea.
-pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<bool> {
+pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid, method: &str) -> Result<bool> {
     let mut tx = db.begin().await?;
     let order = lock_open_order(&mut tx, order_id).await?;
     if let Some(current) = active(&mut tx, order_id).await? {
@@ -160,11 +160,12 @@ pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<boo
         transition(&mut tx, &current, "failed", "recovery").await?;
     }
     let payment: PaymentRow = sqlx::query_as(
-        "INSERT INTO payments (order_id, provider, amount_cents, created_at)
-         VALUES ($1, $2, $3, clock_timestamp()) RETURNING *",
+        "INSERT INTO payments (order_id, provider, method, amount_cents, created_at)
+         VALUES ($1, $2, $3, $4, clock_timestamp()) RETURNING *",
     )
     .bind(order_id)
     .bind(gateway.name)
+    .bind(method)
     .bind(order.total_cents)
     .fetch_one(&mut *tx)
     .await?;
@@ -172,7 +173,7 @@ pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<boo
     tx.commit().await?;
 
     let created = gateway
-        .create_pix(payment.amount_cents, &payment.id.to_string(), &format!("Pedido {order_id}"))
+        .create(method, payment.amount_cents, &payment.id.to_string(), &format!("Pedido {order_id}"))
         .await;
     let remote = match created {
         Ok(remote) => remote,
@@ -187,7 +188,7 @@ pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<boo
     let mut tx = db.begin().await?;
     let current = lock_payment(&mut tx, payment.id).await?.ok_or_else(|| AppError::not_found("Pagamento"))?;
     if !can_transition(&current.status, status) {
-        return Err(AppError::conflict("payment_closed", "O pedido foi encerrado antes de o Pix ser gerado."));
+        return Err(AppError::conflict("payment_closed", "O pedido foi encerrado antes de o pagamento ser gerado."));
     }
     sqlx::query("UPDATE payments SET provider_id = $2, pix_code = $3 WHERE id = $1")
         .bind(payment.id)
@@ -202,7 +203,7 @@ pub async fn start(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<boo
 
 async fn act(db: &PgPool, gateway: &Gateway, payment: &PaymentRow, action: &str, to: &str, source: &str) -> Result<()> {
     if payment.provider != gateway.name {
-        return Err(AppError::conflict("gateway_mismatch", "Este Pix foi gerado em outro gateway."));
+        return Err(AppError::conflict("gateway_mismatch", "Este pagamento foi gerado em outro gateway."));
     }
     let remote_id = payment.provider_id.as_deref().ok_or(GatewayError::Failed("pagamento sem id remoto".into()))?;
     // Se falhar, o estado local fica intacto: na dúvida, nada é aprovado.
@@ -225,14 +226,14 @@ async fn current(db: &PgPool, order_id: Uuid) -> Result<Option<PaymentRow>> {
 pub async fn cancel(db: &PgPool, gateway: &Gateway, order_id: Uuid) -> Result<()> {
     match current(db, order_id).await? {
         Some(p) if p.status == "creating" => {
-            Err(AppError::conflict("payment_in_progress", "O Pix está sendo gerado. Aguarde um instante."))
+            Err(AppError::conflict("payment_in_progress", "O pagamento está sendo gerado. Aguarde um instante."))
         }
         Some(p) => act(db, gateway, &p, "cancel", "cancelled", "customer").await,
         None => {
             let mut tx = db.begin().await?;
             lock_open_order(&mut tx, order_id).await?;
             if active(&mut tx, order_id).await?.is_some() {
-                return Err(AppError::conflict("payment_in_progress", "Um novo Pix acabou de ser gerado. Tente de novo."));
+                return Err(AppError::conflict("payment_in_progress", "Um novo pagamento acabou de ser gerado. Tente de novo."));
             }
             orders::close(&mut tx, order_id, "cancelled").await?;
             tx.commit().await?;
@@ -245,7 +246,7 @@ pub async fn simulate(db: &PgPool, gateway: &Gateway, order_id: Uuid, approve: b
     let payment = current(db, order_id)
         .await?
         .filter(|p| p.status == "pending")
-        .ok_or_else(|| AppError::conflict("no_pending_payment", "Não há Pix aguardando pagamento neste pedido."))?;
+        .ok_or_else(|| AppError::conflict("no_pending_payment", "Não há pagamento pendente neste pedido."))?;
     let (action, to) = if approve { ("approve", "approved") } else { ("decline", "declined") };
     act(db, gateway, &payment, action, to, "simulation").await
 }

@@ -70,11 +70,11 @@ impl Gateway {
         }
     }
 
-    pub async fn create_pix(&self, amount_cents: i32, reference: &str, description: &str) -> Result<GatewayPayment, GatewayError> {
+    pub async fn create(&self, method: &str, amount_cents: i32, reference: &str, description: &str) -> Result<GatewayPayment, GatewayError> {
         let amount = f64::from(amount_cents) / 100.0;
         let payment = self
             .post("/payments", json!({
-                "amount": amount, "currency": "BRL", "method": "pix",
+                "amount": amount, "currency": "BRL", "method": method,
                 "reference": reference, "description": description,
             }))
             .await?;

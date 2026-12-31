@@ -114,7 +114,7 @@ pub async fn find(db: &PgPool, id: Uuid, user: Option<&User>) -> Result<Value> {
                 (SELECT json_agg(json_build_object('productName', i.product_name, 'size', i.size,
                           'unitPriceCents', i.unit_price_cents, 'quantity', i.quantity) ORDER BY i.variant_id)
                    FROM order_items i WHERE i.order_id = o.id) AS items,
-                (SELECT json_build_object('id', p.id, 'status', p.status, 'provider', p.provider,
+                (SELECT json_build_object('id', p.id, 'status', p.status, 'provider', p.provider, 'method', p.method,
                           'amountCents', p.amount_cents, 'pixCode', p.pix_code)
                    FROM payments p WHERE p.order_id = o.id ORDER BY p.created_at DESC LIMIT 1) AS payment
          FROM orders o WHERE o.id = $1",
